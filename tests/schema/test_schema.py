@@ -106,6 +106,9 @@ def test_the_chat_role_reads_views_not_tables(db: Connection) -> None:
         "criteria",
         "voice_notes",
         "teacher_activity",
+        "sessions",
+        "scores",
+        "exemptions",
     ):
         db.execute(text(f"select count(*) from chat_api.{view}"))
     for table in (
@@ -118,6 +121,9 @@ def test_the_chat_role_reads_views_not_tables(db: Connection) -> None:
         "voice_notes",
         "agent_generations",
         "users",
+        "class_sessions",
+        "scores",
+        "competency_exemptions",
     ):
         with pytest.raises(ProgrammingError, match="permission denied"):
             with db.begin_nested():

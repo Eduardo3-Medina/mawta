@@ -299,6 +299,7 @@ async def school_context(conn: AsyncConnection) -> SchoolContext:
                     t.starts_on,
                     t.ends_on,
                     t.is_current,
+                    t.grades_due_on,
                 )
                 .where(t.academic_year_status == "active")
                 .order_by(t.sequence)
@@ -317,4 +318,5 @@ async def school_context(conn: AsyncConnection) -> SchoolContext:
         current_term_name=current["name"] if current else None,
         current_term_starts_on=current["starts_on"] if current else None,
         current_term_ends_on=current["ends_on"] if current else None,
+        current_term_grades_due_on=current["grades_due_on"] if current else None,
     )

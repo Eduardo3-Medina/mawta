@@ -9,13 +9,17 @@ tool answers with Clarify and the model asks the director.
 import re
 import unicodedata
 from dataclasses import dataclass
+from datetime import UTC, date, datetime
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import ColumnElement, Table, select
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from chat.tools.base import Clarify, NoData, fetch_rows
 from mawta_schema import api_views as v
+
+DEFAULT_TIMEZONE = "America/Lima"
 
 ORDINALS = {
     "primero": 1, "primer": 1, "primera": 1, "segundo": 2, "segunda": 2, "tercero": 3,
@@ -67,6 +71,17 @@ def number_in(text: str, roman: bool = True) -> int | None:
 # --- periods --------------------------------------------------------------------------------
 
 
+async def school_today(conn: AsyncConnection) -> date:
+    """Today's local calendar date in the school's configured timezone."""
+    rows = await fetch_rows(conn, select(v.school.c.timezone))
+    tz_name = rows[0]["timezone"] if rows and rows[0]["timezone"] else DEFAULT_TIMEZONE
+    try:
+        tz = ZoneInfo(tz_name)
+    except ZoneInfoNotFoundError:
+        tz = ZoneInfo(DEFAULT_TIMEZONE)
+    return datetime.now(UTC).astimezone(tz).date()
+
+
 async def terms(conn: AsyncConnection) -> list[dict[str, Any]]:
     t = v.terms.c
     return await fetch_rows(
@@ -82,6 +97,8 @@ async def terms(conn: AsyncConnection) -> list[dict[str, Any]]:
             t.status,
             t.is_current,
             t.has_levels,
+            t.grades_due_on,
+            t.closed_at,
         )  # fmt: skip
         .where(t.academic_year_status == "active")
         .order_by(t.sequence),
@@ -310,6 +327,7 @@ async def resolve_student(conn: AsyncConnection, text: str) -> dict[str, Any]:
             s.grade_long,
             s.joined_on,
             s.left_on,
+            s.inclusion_support,
         )  # fmt: skip
         .where(s.academic_year_status == "active")
         .order_by(

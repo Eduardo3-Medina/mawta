@@ -654,6 +654,43 @@ CASES: tuple[Case, ...] = (
         period=False,
         source="borrador de agenda apoyado en participación docente y notas de voz",
     ),
+    # --- P1: term-close readiness, Student 360°, daily sessions & inclusion compliance --------
+    Case(
+        "base-cierre-periodo",
+        "¿Qué nos falta para cerrar el periodo actual?",
+        BASE,
+        tools=("estado_cierre_periodo",),
+        no_args=("grado", "seccion", "area", "docente"),
+        source="estado_cierre_periodo para todo el colegio en el periodo en curso",
+    ),
+    Case(
+        "base-ficha-integral",
+        "Prepárame la ficha integral completa de Brenda Quispe Condori para una reunión con sus "
+        "padres.",
+        BASE,
+        tools=("ficha_integral_alumno",),
+        args={"alumno": ("brenda", "quispe")},
+        no_args=("grado", "seccion", "area", "docente"),
+        period=False,
+        source="ficha_integral_alumno 360° con niveles, valoraciones, asistencia y notas de voz",
+    ),
+    Case(
+        "base-sesiones-pendientes",
+        "¿Qué docentes tienen sesiones de clase sin asistencia marcada esta semana?",
+        BASE,
+        tools=("sesiones_de_clase",),
+        no_args=("grado", "seccion", "area", "docente"),
+        period=False,
+        source="sesiones_de_clase detecta attendance_taken_at IS NULL con ancla de fecha actual",
+    ),
+    Case(
+        "base-inclusion",
+        "¿Qué estudiantes tienen apoyo de inclusión y cómo van sus conclusiones descriptivas?",
+        BASE,
+        tools=("seguimiento_inclusion",),
+        no_args=("grado", "seccion"),
+        source="seguimiento_inclusion para cumplimiento RVM 048-2024 num. 5.1.1.3",
+    ),
 )
 
 BY_ID: dict[str, Case] = {case.id: case for case in CASES}

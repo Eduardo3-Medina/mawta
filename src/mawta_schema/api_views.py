@@ -4,7 +4,18 @@ They live in their own MetaData so Alembic never tries to create them as tables;
 views themselves are defined in mawta_schema.views.
 """
 
-from sqlalchemy import Boolean, Column, Date, DateTime, Integer, MetaData, SmallInteger, Table, Text
+from sqlalchemy import (
+    Boolean,
+    Column,
+    Date,
+    DateTime,
+    Integer,
+    MetaData,
+    Numeric,
+    SmallInteger,
+    Table,
+    Text,
+)
 from sqlalchemy.dialects.postgresql import ARRAY, UUID
 
 api_views = MetaData(schema="chat_api")
@@ -49,6 +60,8 @@ terms = Table(
     Column("status", Text),
     Column("is_current", Boolean),
     Column("has_levels", Boolean),
+    Column("grades_due_on", Date),
+    Column("closed_at", DateTime(timezone=True)),
 )
 
 classes = Table(
@@ -93,6 +106,7 @@ students = Table(
     Column("joined_on", Date),
     Column("left_on", Date),
     Column("membership_status", Text),
+    Column("inclusion_support", Boolean),
 )
 
 competencies = Table(
@@ -360,4 +374,96 @@ teacher_activity = Table(
     Column("agent_generations_count", Integer),
     Column("last_generation_at", DateTime(timezone=True)),
     Column("last_activity_at", DateTime(timezone=True)),
+)
+
+sessions = Table(
+    "sessions",
+    api_views,
+    Column("session_id", UUID(as_uuid=True)),
+    Column("academic_year", SmallInteger),
+    Column("academic_year_status", Text),
+    Column("term_id", UUID(as_uuid=True)),
+    Column("term_sequence", SmallInteger),
+    Column("term_name", Text),
+    Column("term_short_name", Text),
+    Column("grade", Text),
+    Column("grade_long", Text),
+    Column("grade_ordinal", SmallInteger),
+    Column("stage", Text),
+    Column("section_id", UUID(as_uuid=True)),
+    Column("section", Text),
+    Column("section_name", Text),
+    Column("class_id", UUID(as_uuid=True)),
+    Column("subject_code", Text),
+    Column("subject_name", Text),
+    Column("subject_order", SmallInteger),
+    Column("teacher_id", UUID(as_uuid=True)),
+    Column("teacher", Text),
+    Column("session_date", Date),
+    Column("scheduled_start_at", DateTime(timezone=True)),
+    Column("scheduled_end_at", DateTime(timezone=True)),
+    Column("actual_start_at", DateTime(timezone=True)),
+    Column("actual_end_at", DateTime(timezone=True)),
+    Column("status", Text),
+    Column("topic", Text),
+    Column("attendance_taken_at", DateTime(timezone=True)),
+    Column("records_count", Integer),
+    Column("bulk_records_count", Integer),
+    Column("absent_count", Integer),
+    Column("late_count", Integer),
+)
+
+scores = Table(
+    "scores",
+    api_views,
+    Column("score_id", UUID(as_uuid=True)),
+    Column("assessment_id", UUID(as_uuid=True)),
+    Column("assessment_title", Text),
+    Column("assessment_kind", Text),
+    Column("value_scale", Text),
+    Column("due_at", DateTime(timezone=True)),
+    Column("student_id", UUID(as_uuid=True)),
+    Column("full_name", Text),
+    Column("academic_year", SmallInteger),
+    Column("academic_year_status", Text),
+    Column("term_id", UUID(as_uuid=True)),
+    Column("term_sequence", SmallInteger),
+    Column("term_name", Text),
+    Column("term_short_name", Text),
+    Column("grade", Text),
+    Column("grade_long", Text),
+    Column("grade_ordinal", SmallInteger),
+    Column("stage", Text),
+    Column("section_id", UUID(as_uuid=True)),
+    Column("section", Text),
+    Column("section_name", Text),
+    Column("class_id", UUID(as_uuid=True)),
+    Column("subject_code", Text),
+    Column("subject_name", Text),
+    Column("subject_order", SmallInteger),
+    Column("teacher", Text),
+    Column("status", Text),
+    Column("raw_value", Numeric(8, 4)),
+    Column("max_value", Numeric(8, 4)),
+    Column("scale_level", Text),
+    Column("feedback", Text),
+    Column("recorded_at", DateTime(timezone=True)),
+)
+
+exemptions = Table(
+    "exemptions",
+    api_views,
+    Column("exemption_id", UUID(as_uuid=True)),
+    Column("student_id", UUID(as_uuid=True)),
+    Column("full_name", Text),
+    Column("academic_year", SmallInteger),
+    Column("academic_year_status", Text),
+    Column("subject_code", Text),
+    Column("subject_name", Text),
+    Column("subject_order", SmallInteger),
+    Column("competency_code", Text),
+    Column("competency_name", Text),
+    Column("reason", Text),
+    Column("document_ref", Text),
+    Column("authorized_at", DateTime(timezone=True)),
 )

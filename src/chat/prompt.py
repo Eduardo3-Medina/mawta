@@ -26,6 +26,7 @@ class SchoolContext:
     current_term_name: str | None = None
     current_term_starts_on: date | None = None
     current_term_ends_on: date | None = None
+    current_term_grades_due_on: date | None = None
 
 
 ROLE = """You are Mawta's assistant for the leadership of {school}, a school in Peru: a copilot \
@@ -167,6 +168,8 @@ def calendar_anchor(ctx: SchoolContext) -> str:
             )
         else:
             parts.append(f"Current period: {ctx.current_term_name}.")
+    if ctx.current_term_grades_due_on is not None:
+        parts.append(f"Grades due on: {ctx.current_term_grades_due_on.isoformat()}.")
     return " ".join(parts)
 
 

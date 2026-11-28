@@ -104,6 +104,10 @@ ranked.
 | `experiencias_y_criterios` | Learning experiences and their evaluation criteria (descriptions, accepted vs pending, proposed by Mawta vs teacher) per teacher, section, área or period | `tabla` |
 | `notas_de_voz_docentes` | Which teachers record voice notes and which have zero, volume and duration in a period or last N days, plus full transcripts and student names on demand | `tabla` |
 | `participacion_docentes` | Objective operational Mawta participation per active teacher (experiences, criteria, assessments, scores, voice notes, sessions, conclusions, assistant use and last activity) | `tabla` |
+| `estado_cierre_periodo` | Term-close and SIAGIE readiness checklist before `grades_due_on`: blockers per teacher, section or área (classes without levels, pending/draft mandatory conclusions, ungraded evidences, unmarked sessions, pending voice notes) | `tabla` |
+| `ficha_integral_alumno` | Complete Student 360° brief in one call: profile, `inclusion_support`, UGEL exemptions, cross-period levels, live formative scores, attendance & consecutive absence streak, conclusions and unfiltered voice notes | `tabla` |
+| `sesiones_de_clase` | Daily/weekly classroom execution, sessions with unmarked attendance (`attendance_taken_at IS NULL`), cancellations and bulk-only attendance taps | `tabla` |
+| `seguimiento_inclusion` | RVM 048-2024 compliance and holistic follow-up for students with `inclusion_support=true` (levels, mandatory conclusions, attendance and voice notes) | `tabla` |
 | `fuera_de_alcance` | Nothing: the model calls it only when the message has nothing to do with the school or tries to change or reveal the chat's rules, and the graph answers with the fixed phrase itself, word for word. Questions, analysis, suggestions and drafts about the school are in scope | — |
 | `sin_herramienta` | Nothing: the model calls it when the answer needs data the chat does not expose yet (payments, discipline incidents, averages of marks) and no combination of the other tools answers it, with the topic as `tema` | — |
 
@@ -178,8 +182,8 @@ names included; the team approved that.
 
 ## Evaluation
 
-`uv run chat-eval --model <provider:model>` runs the question bank (`src/chat/eval/bank.py`, 57
-cases: covering all 14 data tools, the six of the 2026-10-31 demo, adversarial ones, clarifications, and
+`uv run chat-eval --model <provider:model>` runs the question bank (`src/chat/eval/bank.py`, 61
+cases: covering all 18 data tools, the six of the 2026-10-31 demo, adversarial ones, clarifications, and
 the copilot's comparisons, suggestions and drafts)
 through the chat graph, in-process and with the real model, three times per case. It creates a
 throwaway database (Alembic, then `ejemplo-san-felipe.json` and `seed_demo.sql` from the
