@@ -60,6 +60,7 @@ def test_twenty_tools_each_with_a_status_and_closed_parameters():
         "asistencia",
         "experiencias_y_criterios",
         "notas_de_voz_docentes",
+        "buscar_en_notas_de_voz",
         "participacion_docentes",
         "estado_cierre_periodo",
         "ficha_integral_alumno",
