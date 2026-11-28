@@ -1,0 +1,98 @@
+"""Tests for temporal/calendar grounding in the system prompt, repo.school_context, and eval
+checks for calendar numbers and unrequested teacher filters."""
+
+from datetime import date
+
+from chat import repo
+from chat.eval.bank import Case
+from chat.eval.checks import Answer, ToolCall, run_checks
+from chat.prompt import SchoolContext, build_system_prompt, calendar_anchor
+from db import Database, RequestCtx
+from tests.chat.conftest import ANA
+from tests.conftest import Databases
+
+
+def test_build_system_prompt_accepts_school_context_and_keeps_string_compat():
+    plain = build_system_prompt("Colegio Prueba")
+    assert "Colegio Prueba" in plain
+    assert "Calendar reference" not in plain
+
+    ctx = SchoolContext(
+        school="Colegio Prueba",
+        today=date(2026, 11, 28),
+        timezone="America/Lima",
+        academic_year=2026,
+        current_term_name="Trimestre III",
+        current_term_starts_on=date(2026, 8, 31),
+        current_term_ends_on=date(2026, 12, 18),
+    )
+    grounded = build_system_prompt(ctx)
+    assert "Colegio Prueba" in grounded
+    assert "Calendar reference" in grounded
+    assert "Today is 2026-11-28 (America/Lima)." in grounded
+    assert "Active academic year: 2026." in grounded
+    assert "Current period: Trimestre III (2026-08-31 to 2026-12-18)." in grounded
+    assert "still call the appropriate tool" in grounded
+
+
+async def test_repo_school_context_reads_school_timezone_and_active_year(databases: Databases):
+    db = Database(databases.app_url, pool_size=1)
+    try:
+        async with db.chat_tx(RequestCtx(actor_id=ANA, role="director")) as conn:
+            ctx = await repo.school_context(conn)
+    finally:
+        await db.close()
+
+    assert ctx.school
+    assert ctx.timezone == "America/Lima"
+    assert isinstance(ctx.today, date)
+    assert ctx.academic_year == 2026
+
+
+def test_numbers_check_allows_calendar_anchor_but_blocks_invented_metrics():
+    ctx = SchoolContext(
+        school="Colegio Prueba",
+        today=date(2026, 11, 28),
+        timezone="America/Lima",
+        academic_year=2026,
+    )
+    case = Case(
+        "c1",
+        "¿Cómo estuvo la asistencia esta semana?",
+        "base",
+        tools=("asistencia",),
+        period=False,
+    )
+    call = ToolCall("asistencia", {"desde": "2026-11-23"}, {"porcentaje_asistencia": 92.5})
+
+    ok_answer = Answer(
+        "Al 28 de noviembre de 2026 la asistencia es 92,5 %.",
+        [call],
+        context=calendar_anchor(ctx),
+    )
+    checks = {r.name: r for r in run_checks(case, ok_answer)}
+    assert checks["numeros_del_resultado"].passed
+
+    bad_answer = Answer(
+        "Al 28 de noviembre de 2026 hubo 47 faltas y 92,5 % de asistencia.",
+        [call],
+        context=calendar_anchor(ctx),
+    )
+    bad_checks = {r.name: r for r in run_checks(case, bad_answer)}
+    assert not bad_checks["numeros_del_resultado"].passed
+    assert "47" in bad_checks["numeros_del_resultado"].detail
+
+
+def test_unrequested_docente_filter_fails_check():
+    case = Case(
+        "c2",
+        "¿Qué docentes tienen baja participación en Mawta?",
+        "base",
+        tools=("participacion_docentes",),
+        no_args=("docente",),
+        period=False,
+    )
+    call = ToolCall("participacion_docentes", {"docente": "Quispe"}, {"totales": {"docentes": 1}})
+    checks = {r.name: r for r in run_checks(case, Answer("1 docente.", [call]))}
+    assert not checks["sin_filtros_no_pedidos"].passed
+    assert "docente" in checks["sin_filtros_no_pedidos"].detail

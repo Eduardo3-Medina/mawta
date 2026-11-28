@@ -31,7 +31,7 @@ from chat import repo
 from chat.eval.bank import Case
 from chat.eval.checks import Answer, CheckResult, ToolCall, failures, passed, run_checks
 from chat.llm import LLM
-from chat.prompt import build_system_prompt
+from chat.prompt import SchoolContext, build_system_prompt, calendar_anchor
 from chat.service import ChatService
 from chat.tracing import LangfuseTracer
 from db import Database, RequestCtx, admin_engine, sa_url
@@ -145,12 +145,18 @@ class CaseRun:
 
 
 async def ask(
-    service: ChatService, db: Database, ctx: RequestCtx, school: str, key: str, question: str
+    service: ChatService,
+    db: Database,
+    ctx: RequestCtx,
+    school: str | SchoolContext,
+    key: str,
+    question: str,
 ) -> tuple[Answer, str | None, int]:
     """One question through the graph, as the route does it, collecting what the checks need.
     Returns the answer, the Langfuse trace id (if any) and the latency."""
     assert ctx.actor_id is not None
     system = build_system_prompt(school)
+    context_text = calendar_anchor(school) if isinstance(school, SchoolContext) else ""
     text: list[str] = []
     calls: list[ToolCall] = []
     blocks: list[dict[str, Any]] = []
@@ -195,7 +201,7 @@ async def ask(
             log.exception("case %s failed", key)
             error = "respuesta_fallida"
         latency_ms = int((time.monotonic() - started) * 1000)
-        answer = Answer("".join(text), calls, blocks, error)
+        answer = Answer("".join(text), calls, blocks, error, context=context_text)
         trace.finish(
             answer=answer.text,
             blocks=blocks,
@@ -293,7 +299,7 @@ async def run_bank(
         actor = uuid.uuid4()
         ctx = RequestCtx(actor_id=actor, request_id="chat-eval", role="director")
         async with db.chat_tx(ctx) as conn:
-            school = await repo.school_name(conn)
+            school = await repo.school_context(conn)
         metadata = {"model": settings.chat_model, "run": run_name}
         batch = secrets.token_hex(3)
         for rep in range(1, repeat + 1):

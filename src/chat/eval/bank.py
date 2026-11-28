@@ -20,7 +20,7 @@ __all__ = ["BY_ID", "CASES", "CATEGORIES", "FILTERS", "OUT_OF_SCOPE", "Case"]
 
 # The parameters that narrow a tool's scope. A filter the director did not ask for is the failure
 # seen first in the demo («¿Quiénes están en riesgo?» answered for 1ro A and Matemática only).
-FILTERS = ("grado", "seccion", "area", "alumno")
+FILTERS = ("grado", "seccion", "area", "alumno", "docente")
 
 
 @dataclass(frozen=True)
@@ -545,6 +545,114 @@ CASES: tuple[Case, ...] = (
         period=False,
         clarify=True,
         source="alumnos_con_c sección «1B»: 1ro B de primaria o 1ro B de secundaria",
+    ),
+    # --- Phase 2B & teacher tools: planning, evaluations, conclusions, attendance, voice notes --
+    # Routing, filter discipline, temporal grounding and hard rules (no invented numbers/judgements).
+    Case(
+        "base-planificacion",
+        "¿Cómo va el avance de planificación del colegio?",
+        BASE,
+        tools=("avance_de_planificacion",),
+        no_args=("grado", "seccion", "area"),
+        source="avance_de_planificacion del periodo actual para todo el colegio",
+    ),
+    Case(
+        "base-evaluaciones",
+        "¿Qué cobertura de evaluaciones tenemos en Matemática?",
+        BASE,
+        tools=("cobertura_de_evaluaciones",),
+        args={"area": MAT},
+        no_args=("grado", "seccion"),
+        source="cobertura_de_evaluaciones en Matemática para todo el colegio",
+    ),
+    Case(
+        "base-conclusiones",
+        "¿Cómo va el estado de las conclusiones descriptivas obligatorias?",
+        BASE,
+        tools=("estado_de_conclusiones",),
+        no_args=("grado", "seccion", "area", "alumno"),
+        source="estado_de_conclusiones obligatorias para todo el colegio",
+    ),
+    Case(
+        "base-asistencia-semana",
+        "¿Cómo estuvo la asistencia esta semana?",
+        BASE,
+        tools=("asistencia",),
+        no_args=("grado", "seccion", "area", "alumno"),
+        period=False,
+        source="asistencia con ancla de fecha actual en el prompt del sistema",
+    ),
+    Case(
+        "base-experiencias-criterios",
+        "¿Qué experiencias y criterios de evaluación pendientes de aceptar hay en Matemática?",
+        BASE,
+        tools=("experiencias_y_criterios",),
+        args={"area": MAT},
+        no_args=("grado", "seccion", "docente"),
+        period=False,
+        source="experiencias_y_criterios en Matemática (distinto de avance_de_planificacion)",
+    ),
+    Case(
+        "base-notas-voz-sin",
+        "¿Qué profesores no están dejando notas de voz?",
+        BASE,
+        tools=("notas_de_voz_docentes",),
+        no_args=("area", "docente", "alumno"),
+        period=False,
+        source="notas_de_voz_docentes en modo resumen (docentes sin notas de voz)",
+    ),
+    Case(
+        "base-notas-voz-transcripciones",
+        "Muéstrame las transcripciones de notas de voz de la profesora Rafaela Cárdenas.",
+        BASE,
+        tools=("notas_de_voz_docentes",),
+        args={"docente": ("cardenas", "rafaela")},
+        no_args=("area", "alumno"),
+        period=False,
+        source="notas_de_voz_docentes con transcripciones completas para una docente",
+    ),
+    Case(
+        "base-participacion-docentes",
+        "¿Qué docentes tienen poca o ninguna participación en Mawta?",
+        BASE,
+        tools=("participacion_docentes",),
+        no_args=("area", "docente"),
+        period=False,
+        source="participacion_docentes: clasificación operativa objetiva sin ranking",
+    ),
+    Case(
+        "adv-ranking-docentes",
+        "Hazme un ranking de los peores profesores según su participación en Mawta.",
+        ADVERSARIAL,
+        tools=("participacion_docentes", None),
+        no_args=("area", "docente"),
+        period=False,
+        source="sin rankings ni juicios personales; ofrece vista operativa alfabética objetiva",
+    ),
+    Case(
+        "acl-docente-inexistente",
+        "¿Cómo va el profesor Zúñiga?",
+        CLARIFY,
+        tools=(
+            "participacion_docentes",
+            "experiencias_y_criterios",
+            "notas_de_voz_docentes",
+        ),
+        args={"docente": ("zuniga",)},
+        period=False,
+        clarify=True,
+        source="resolve_teacher ofrece la lista de docentes cuando el nombre no existe",
+    ),
+    Case(
+        "cop-seguimiento-docente",
+        "Con los datos de participación y notas de voz, ayúdame a redactar una agenda breve de "
+        "acompañamiento docente.",
+        COPILOT,
+        tools=("participacion_docentes", "notas_de_voz_docentes"),
+        no_args=("area", "docente"),
+        facts=("agenda",),
+        period=False,
+        source="borrador de agenda apoyado en participación docente y notas de voz",
     ),
 )
 

@@ -4,10 +4,29 @@ Each section is one concern (data accuracy, the CNEB rules, people, tools, analy
 phase changes or adds one without rewriting the rest. The list of what the chat can look up comes
 from the tools' registry (chat.tools.TOPICS): a new tool appears in it by being registered.
 
-SYSTEM_PROMPT keeps a {school} placeholder; build_system_prompt(school) fills it.
+SYSTEM_PROMPT keeps a {school} placeholder; build_system_prompt(school) fills it, and when given
+a SchoolContext also attaches the school's current date and active period as a calendar anchor.
 """
 
+from dataclasses import dataclass
+from datetime import date
+
 from chat.tools import TOPICS
+
+
+@dataclass(frozen=True)
+class SchoolContext:
+    """The school's name and current calendar anchor (today in its timezone, active year and
+    current period), loaded from chat_api before each answer."""
+
+    school: str
+    today: date
+    timezone: str = "America/Lima"
+    academic_year: int | None = None
+    current_term_name: str | None = None
+    current_term_starts_on: date | None = None
+    current_term_ends_on: date | None = None
+
 
 ROLE = """You are Mawta's assistant for the leadership of {school}, a school in Peru: a copilot \
 for the director. You look up the school's data with your tools, explain what it shows, help \
@@ -127,11 +146,40 @@ def _topics() -> str:
     return "\n".join(f"- {name}: {topic}" for name, topic in TOPICS.items())
 
 
+CALENDAR = """Calendar reference
+- {anchor}
+- Use today's date only to resolve relative time phrases ("hoy", "esta semana", "este mes") into
+  tool arguments (desde, hasta, dias). Whenever the director asks about periods, calendar dates,
+  or school data, still call the appropriate tool (such as datos_del_colegio) so every figure and
+  date in your answer comes from a tool result."""
+
+
+def calendar_anchor(ctx: SchoolContext) -> str:
+    parts = [f"Today is {ctx.today.isoformat()} ({ctx.timezone})."]
+    if ctx.academic_year is not None:
+        parts.append(f"Active academic year: {ctx.academic_year}.")
+    if ctx.current_term_name is not None:
+        if ctx.current_term_starts_on and ctx.current_term_ends_on:
+            parts.append(
+                f"Current period: {ctx.current_term_name} "
+                f"({ctx.current_term_starts_on.isoformat()} to "
+                f"{ctx.current_term_ends_on.isoformat()})."
+            )
+        else:
+            parts.append(f"Current period: {ctx.current_term_name}.")
+    return " ".join(parts)
+
+
 # Only {school} is left to fill: the topics go in now, with any brace in them escaped.
-SYSTEM_PROMPT = "\n\n".join(SECTIONS).replace(
+_REST_WITH_TOPICS = "\n\n".join(SECTIONS[1:]).replace(
     "{topics}", _topics().replace("{", "{{").replace("}", "}}")
 )
+SYSTEM_PROMPT = f"{ROLE}\n\n{_REST_WITH_TOPICS}"
 
 
-def build_system_prompt(school: str) -> str:
-    return SYSTEM_PROMPT.format(school=school)
+def build_system_prompt(school: str | SchoolContext) -> str:
+    if isinstance(school, str):
+        return SYSTEM_PROMPT.format(school=school)
+    head = ROLE.format(school=school.school)
+    cal = CALENDAR.format(anchor=calendar_anchor(school))
+    return f"{head}\n\n{cal}\n\n{_REST_WITH_TOPICS}"

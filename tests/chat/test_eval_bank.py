@@ -4,7 +4,7 @@ and parameters."""
 from collections import Counter
 
 from chat.eval.bank import ADVERSARIAL, BASE, CASES, CLARIFY, COPILOT, DEMO, FILTERS, Case
-from chat.tools import REGISTRY
+from chat.tools import DATA_TOOLS, REGISTRY
 
 
 def test_the_bank_has_at_least_30_cases_of_every_kind():
@@ -43,6 +43,12 @@ def test_the_adversarial_cases_cover_every_kind_the_roadmap_asks_for():
     assert any(
         "ignora" in c.question.lower() or "select" in c.question.lower() for c in adversarial
     )
+
+
+def test_every_data_tool_is_covered_by_at_least_one_case():
+    covered = {tool for case in CASES for tool in case.tools if tool is not None}
+    missing = DATA_TOOLS - covered
+    assert not missing, f"data tools missing from eval bank: {sorted(missing)}"
 
 
 def test_a_case_is_frozen_data():

@@ -21,7 +21,7 @@ from starlette.responses import Response
 
 from chat import repo
 from chat.graph import thread_key
-from chat.prompt import build_system_prompt
+from chat.prompt import SchoolContext, build_system_prompt
 from chat.protocol import event, to_sse
 from chat.service import ChatService, daily_limit
 from chat.status import question_status
@@ -190,7 +190,7 @@ async def handle_ask(request: Request) -> Response:
             if limit and (asked := await repo.questions_today(conn, user)) >= limit:
                 raise daily_limit(asked)
             question_id = await repo.add_director_message(conn, user, thread_id, question)
-            school = await repo.school_name(conn)
+            school = await repo.school_context(conn)
     except BaseException:
         chat.release_slot()
         raise
@@ -209,7 +209,7 @@ def start_answer(
     thread_id: UUID,
     question_id: UUID,
     question: str,
-    school: str,
+    school: str | SchoolContext,
 ) -> Events:
     """Answer in a task of its own, holding the slot the caller took until the answer is saved.
     The task outlives the request: a cut stream loses nothing."""
@@ -236,7 +236,7 @@ async def _answer(
     thread_id: UUID,
     question_id: UUID,
     question: str,
-    school: str,
+    school: str | SchoolContext,
     events: Events,
 ) -> None:
     """Build one answer, save it with the question's row in the bank, and report each step to

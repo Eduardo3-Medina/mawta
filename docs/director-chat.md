@@ -12,8 +12,10 @@ decision left to the director) and draft practical texts such as a meeting agend
 names and tables come from the tools, never from the model's memory, and it never ranks, praises
 or criticises students or teachers.
 
-The system prompt (`src/chat/prompt.py`) is built from named sections: data accuracy, the CNEB
-rules (RVM 048-2024), people, tools and how to chain them, charts and tables, follow-up
+The system prompt (`src/chat/prompt.py`) is built from named sections: role, a per-request
+calendar anchor (`SchoolContext`: today's date in the school's timezone, active academic year and
+current period, used to resolve relative time phrases without skipping tool calls), data accuracy,
+the CNEB rules (RVM 048-2024), people, tools and how to chain them, charts and tables, follow-up
 questions, analysis and suggestions, scope, ambiguity and the answer. Its list of what the chat
 can look up comes from each registered tool's `topic`, so a new tool joins the list by being
 registered in `src/chat/tools/__init__.py`.
@@ -176,8 +178,8 @@ names included; the team approved that.
 
 ## Evaluation
 
-`uv run chat-eval --model <provider:model>` runs the question bank (`src/chat/eval/bank.py`, 46
-cases: the questions each tool was built for, the six of the 2026-10-31 demo, adversarial ones, clarifications, and
+`uv run chat-eval --model <provider:model>` runs the question bank (`src/chat/eval/bank.py`, 57
+cases: covering all 14 data tools, the six of the 2026-10-31 demo, adversarial ones, clarifications, and
 the copilot's comparisons, suggestions and drafts)
 through the chat graph, in-process and with the real model, three times per case. It creates a
 throwaway database (Alembic, then `ejemplo-san-felipe.json` and `seed_demo.sql` from the

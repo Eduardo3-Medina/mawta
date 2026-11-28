@@ -5,16 +5,21 @@ Each director's chats are private twice over: every query filters by the directo
 row-level security (owner_only, on app.actor_id) refuses any other row even if a query forgot to.
 """
 
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import Date, case, cast, delete, func, insert, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from chat.prompt import SchoolContext
 from db import fetch_one, scalar
 from mawta_schema import api_views as v
 from mawta_schema.tables import ChatMessage, ChatMessageFeedback, ChatQuestionBank, ChatThread
+
+DEFAULT_TIMEZONE = "America/Lima"
 
 DEFAULT_TITLE = "Nuevo chat"
 TITLE_MAX = 60
@@ -270,3 +275,46 @@ async def add_question(
 async def school_name(conn: AsyncConnection) -> str:
     row = await fetch_one(conn, select(v.school.c.name))
     return row["name"] if row else "el colegio"
+
+
+async def school_context(conn: AsyncConnection) -> SchoolContext:
+    """School name, local date in its timezone, active academic year and current term."""
+    school_row = await fetch_one(conn, select(v.school.c.name, v.school.c.timezone))
+    name = school_row["name"] if school_row and school_row["name"] else "el colegio"
+    tz_name = school_row["timezone"] if school_row and school_row["timezone"] else DEFAULT_TIMEZONE
+    try:
+        tz = ZoneInfo(tz_name)
+    except ZoneInfoNotFoundError:
+        tz_name = DEFAULT_TIMEZONE
+        tz = ZoneInfo(DEFAULT_TIMEZONE)
+    today = datetime.now(UTC).astimezone(tz).date()
+
+    t = v.terms.c
+    term_rows = (
+        (
+            await conn.execute(
+                select(
+                    t.academic_year,
+                    t.name,
+                    t.starts_on,
+                    t.ends_on,
+                    t.is_current,
+                )
+                .where(t.academic_year_status == "active")
+                .order_by(t.sequence)
+            )
+        )
+        .mappings()
+        .all()
+    )
+    academic_year = int(term_rows[0]["academic_year"]) if term_rows else None
+    current = next((r for r in term_rows if r["is_current"]), None)
+    return SchoolContext(
+        school=name,
+        today=today,
+        timezone=tz_name,
+        academic_year=academic_year,
+        current_term_name=current["name"] if current else None,
+        current_term_starts_on=current["starts_on"] if current else None,
+        current_term_ends_on=current["ends_on"] if current else None,
+    )

@@ -37,6 +37,8 @@ class Answer:
     error: str | None = None  # the codigo of an error block, if any
     # Calls of earlier answers in the same thread: a follow-up may quote their figures.
     earlier_calls: list[ToolCall] = field(default_factory=list)
+    # Calendar anchor passed in the system prompt (today's date / active year).
+    context: str = ""
 
 
 @dataclass(frozen=True)
@@ -259,6 +261,8 @@ def _numbers_from_results(case: Case, answer: Answer) -> CheckResult:
     ]
     sources.append(case.question)
     sources.extend(case.facts)
+    if answer.context:
+        sources.append(answer.context)
     for source in sources:
         allowed.update(_canonical(n) for n in _NUMBER.findall(source))
     invented = sorted(
