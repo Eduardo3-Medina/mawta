@@ -40,28 +40,24 @@ def variation(before: levels.Group, after: levels.Group) -> dict[str, Any]:
     }
 
 
-def _signed(value: float) -> str:
-    """ "+3.2", "-1.0", "0.0": a variation as the table shows it."""
-    value = round(value, 1)
-    return f"{value:+.1f}" if value else "0.0"
-
-
-def _row(name: str, before: levels.Group | None, after: levels.Group | None) -> list[Any]:
-    """One row of the comparison table; a group missing in a period has empty cells there."""
+def _delta_group(
+    name: str, before: levels.Group | None, after: levels.Group | None
+) -> dict[str, Any]:
+    """One group of the barras_variacion block; missing periods carry None."""
     pb = levels.percentages(before.counts) if before else {}
     pa = levels.percentages(after.counts) if after else {}
     change = variation(before, after) if before and after else {}
-    return [
-        name,
-        pb.get("porcentaje_logro"),
-        pa.get("porcentaje_logro"),
-        _signed(change["porcentaje_logro"]) if change else None,
-        pb.get("porcentaje_C"),
-        pa.get("porcentaje_C"),
-        _signed(change["porcentaje_C"]) if change else None,
-        before.students_with_c if before else None,
-        after.students_with_c if after else None,
-    ]
+    return {
+        "etiqueta": name,
+        "logro_inicial": pb.get("porcentaje_logro"),
+        "logro_final": pa.get("porcentaje_logro"),
+        "var_logro": change.get("porcentaje_logro") if change else None,
+        "c_inicial": pb.get("porcentaje_C"),
+        "c_final": pa.get("porcentaje_C"),
+        "var_c": change.get("porcentaje_C") if change else None,
+        "alumnos_c_inicial": before.students_with_c if before else None,
+        "alumnos_c_final": after.students_with_c if after else None,
+    }
 
 
 def pick_terms(
@@ -164,22 +160,13 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
 
     a, b = resolve.label(first), resolve.label(second)
 
-    table = (
-        blocks.table(
+    chart = (
+        blocks.delta_bars(
             f"Comparación {a} → {b} por {levels.GROUPING_LABEL[agrupar_por]}",
-            [
-                levels.GROUPING_LABEL[agrupar_por].capitalize(),
-                f"% A+AD {a}",
-                f"% A+AD {b}",
-                "Var. A+AD",
-                f"% C {a}",
-                f"% C {b}",
-                "Var. C",
-                f"Alumnos con C {a}",
-                f"Alumnos con C {b}",
-            ],
-            [_row(n, before.group(n), after.group(n)) for n in names]
-            + [_row("Total", total_before, total_after)],
+            a,
+            b,
+            [_delta_group(n, before.group(n), after.group(n)) for n in names],
+            _delta_group("Total", total_before, total_after),
             f"{first['name']} → {second['name']} · {scope.describe()}. Porcentajes sobre los "
             "niveles de cada periodo (alumno × competencia); variación en puntos porcentuales. "
             "Sin nivel no se cuenta.",
@@ -187,7 +174,7 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
         if names
         else None
     )
-    return ToolOutcome(result=result, blocks=shown(args, table))
+    return ToolOutcome(result=result, blocks=shown(args, chart))
 
 
 TOOL = Tool(

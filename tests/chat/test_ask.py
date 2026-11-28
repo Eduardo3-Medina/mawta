@@ -130,8 +130,8 @@ async def test_tool_arguments_that_are_not_json_answer_as_a_tool_error(
     [
         ("resumen_de_niveles", '{"mostrar_bloque": true}', "Contando los niveles de logro…",
          "barras_apiladas", "porcentajes_totales"),
-        ("comparar_periodos", '{"mostrar_bloque": true}', "Comparando periodos…", "tabla",
-         "totales"),
+        ("comparar_periodos", '{"mostrar_bloque": true}', "Comparando periodos…",
+         "barras_variacion", "totales"),
         ("alumnos_con_c", '{"mostrar_bloque": true}', "Buscando alumnos con C…", "tabla",
          "alumnos_con_C"),
         ("riesgo_por_competencia", '{"mostrar_bloque": true}', "Buscando rachas de C…", "tabla",

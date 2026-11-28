@@ -154,6 +154,17 @@ def resolve_term(all_terms: list[dict[str, Any]], text: str | None) -> dict[str,
     raise Clarify(f'No encontré el periodo "{text}" en el año activo.', options)
 
 
+def resolve_active_term(all_terms: list[dict[str, Any]], text: str | None) -> dict[str, Any]:
+    """A period of the active year, defaulting to the current one (for planning, assessments
+    and attendance, which happen during the period in progress)."""
+    if not all_terms:
+        raise NoData("El colegio no tiene periodos registrados en el año activo.")
+    if text and text.strip():
+        return resolve_term(all_terms, text)
+    current = [x for x in all_terms if x["is_current"]]
+    return current[0] if current else all_terms[-1]
+
+
 # --- grades and sections --------------------------------------------------------------------
 
 

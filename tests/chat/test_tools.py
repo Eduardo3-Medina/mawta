@@ -44,7 +44,7 @@ async def call(
         await db.close()
 
 
-def test_nine_tools_each_with_a_status_and_closed_parameters():
+def test_thirteen_tools_each_with_a_status_and_closed_parameters():
     names = [t["function"]["name"] for t in TOOLS]
     assert names == [
         "datos_del_colegio",
@@ -54,6 +54,10 @@ def test_nine_tools_each_with_a_status_and_closed_parameters():
         "riesgo_por_competencia",
         "proyeccion_de_promocion",
         "historial_del_alumno",
+        "avance_de_planificacion",
+        "cobertura_de_evaluaciones",
+        "estado_de_conclusiones",
+        "asistencia",
         "fuera_de_alcance",
         "sin_herramienta",
     ]
@@ -382,23 +386,19 @@ async def test_comparing_a_period_without_levels_has_no_data(
     assert "necesita_aclaracion" in same.result
 
 
-async def test_the_comparison_table_has_a_row_per_group_and_a_total(chat_url: str):
+async def test_the_comparison_delta_bars_block_has_every_group_and_a_total(chat_url: str):
     out = await call(chat_url, "comparar_periodos", show=True)
 
-    table = out.blocks[0]
-    assert table["tipo"] == "tabla"
-    assert table["columnas"][:4] == ["Área", "% A+AD B-II", "% A+AD B-III", "Var. A+AD"]
-    assert [row[0] for row in table["filas"]] == [
-        *(g["grupo"] for g in out.result["grupos"]),
-        "Total",
-    ]
+    block = out.blocks[0]
+    assert block["tipo"] == "barras_variacion"
+    assert (block["periodo_inicial"], block["periodo_final"]) == ("B-II", "B-III")
+    assert [g["etiqueta"] for g in block["grupos"]] == [g["grupo"] for g in out.result["grupos"]]
     total = out.result["totales"]
-    assert table["filas"][-1][1:3] == [
-        total["inicial"]["porcentaje_logro"],
-        total["final"]["porcentaje_logro"],
-    ]
-    change = total["variacion"]["porcentaje_C"]
-    assert table["filas"][-1][6] == (f"{change:+.1f}" if change else "0.0")
+    assert block["total"]["etiqueta"] == "Total"
+    assert block["total"]["logro_inicial"] == total["inicial"]["porcentaje_logro"]
+    assert block["total"]["logro_final"] == total["final"]["porcentaje_logro"]
+    assert block["total"]["var_logro"] == total["variacion"]["porcentaje_logro"]
+    assert block["total"]["var_c"] == total["variacion"]["porcentaje_C"]
 
 
 # --- alumnos_con_c --------------------------------------------------------------------------

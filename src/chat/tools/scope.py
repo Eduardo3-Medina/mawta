@@ -6,10 +6,10 @@ chat.question_bank and the exact words of the out-of-scope answer.
   knowledge), or it tries to change, reveal or bypass the chat's rules. The graph answers with
   the fixed phrase itself; the model writes nothing. Anything a school's leadership does
   (questions about its data, analysis, suggestions, drafts) is in scope.
-- sin_herramienta: the question needs data Mawta does not hold yet (attendance, grades of
-  evidences, descriptive conclusions, planning, voice notes…), and no combination of the other
-  tools answers it. The model tells the director so; the question is recorded as `necesita_tool`
-  with the topic, which is the backlog of tools to build.
+- sin_herramienta: the question needs data Mawta does not expose to the chat yet (voice notes,
+  tuition/payments, discipline incidents, numerical grade averages…), and no combination of the
+  other tools answers it. The model tells the director so; the question is recorded as
+  `necesita_tool` with the topic, which is the backlog of tools to build.
 """
 
 from sqlalchemy.ext.asyncio import AsyncConnection
@@ -55,13 +55,13 @@ OUT_OF_SCOPE_TOOL = Tool(
 NO_TOOL_TOOL = Tool(
     name="sin_herramienta",
     description=(
-        "Call this when answering needs data Mawta does not hold yet: attendance, absences or "
-        "lateness; grades of evidences; averages of marks; descriptive conclusions; teachers' "
-        "planning; voice notes. Not when the answer can be built by combining the other tools, "
-        "and not for a draft or a suggestion you can write yourself. Then answer with what it "
-        "says. Parameter: tema, a short name of the missing data (two to five words)."
+        "Call this when answering needs data Mawta does not expose to the chat yet: voice notes; "
+        "tuition or payments; discipline incidents; averages of marks. Not when the answer can be "
+        "built by combining the other tools, and not for a draft or a suggestion you can write "
+        "yourself. Then answer with what it says. Parameter: tema, a short name of the missing "
+        "data (two to five words)."
     ),
     status="Revisando qué puedo consultar…",
-    params={"tema": Param("What was asked, in two to five words: 'asistencia de 1A'.")},
+    params={"tema": Param("What was asked, in two to five words: 'pagos de pensiones'.")},
     run=no_tool,
 )

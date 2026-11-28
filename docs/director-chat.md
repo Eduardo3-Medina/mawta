@@ -57,7 +57,7 @@ Someone else's chat answers 404, never 403.
 **Protocol v1** (`protocol.py`). Every event carries `"version": 1` and a `tipo`:
 - `estado`: what the chat is doing, for example "Consultando los datos del colegio…";
 - `texto`: a piece of the answer, in `delta`;
-- `tabla`, `barras_apiladas` and `matriz`: blocks from a tool, sent only when the model asked to
+- `tabla`, `barras_apiladas`, `barras_variacion` and `matriz`: blocks from a tool, sent only when the model asked to
   show them (`mostrar_bloque`);
 - `error`;
 - `fin`: the last event, with the saved message's `message_id`.
@@ -90,13 +90,17 @@ ranked.
 |---|---|---|
 | `datos_del_colegio` | Periods (which is current, which have levels), sections, tutors, teachers per class, students per section | `tabla` |
 | `resumen_de_niveles` | AD/A/B/C counts by área, competency or section in a period, with `porcentaje_AD`, `porcentaje_A`, `porcentaje_B`, `porcentaje_C` and `porcentaje_logro` (A + AD, one decimal) per group and in total, the students evaluated and with C, and the competencies with no level | `barras_apiladas` |
-| `comparar_periodos` | Two periods side by side (by default the last two with levels) in the same scope and grouping, with the exact `variacion` (final − initial) of every percentage, in points, and of the students with C and evaluated. A period without levels cannot be compared and the tool says so | `tabla` |
+| `comparar_periodos` | Two periods side by side (by default the last two with levels) in the same scope and grouping, with the exact `variacion` (final − initial) of every percentage, in points, and of the students with C and evaluated. A period without levels cannot be compared and the tool says so | `barras_variacion` |
 | `alumnos_con_c` | Students with C in at least one competency of a period | `tabla` |
 | `riesgo_por_competencia` | C in the same competency in consecutive periods. A period with no level breaks the streak | `tabla` |
 | `proyeccion_de_promocion` | Each secondary student's projected situation, with its reason. 1.°, 3.° and 4.° follow one rule; 2.° and 5.° follow the stricter end-of-cycle rule (cuadro 5.1.3.A, RVM 048-2024) | `tabla` |
 | `historial_del_alumno` | One student's level per competency and period. An empty cell means no level yet, never C | `matriz` |
+| `avance_de_planificacion` | Learning experiences confirmed vs draft, classes without a plan, and planned/pending evidences per área, section or class | `tabla` |
+| `cobertura_de_evaluaciones` | Published/closed evidences and recorded scores per área, section or class | `tabla` |
+| `estado_de_conclusiones` | Coverage of mandatory descriptive conclusions (final vs draft vs pending) per área or section, or one student's conclusions | `tabla` |
+| `asistencia` | Attendance rate, absences, tardies and justified/excused records per section, área or student in a period or date range | `tabla` |
 | `fuera_de_alcance` | Nothing: the model calls it only when the message has nothing to do with the school or tries to change or reveal the chat's rules, and the graph answers with the fixed phrase itself, word for word. Questions, analysis, suggestions and drafts about the school are in scope | — |
-| `sin_herramienta` | Nothing: the model calls it when the answer needs data Mawta does not hold yet (attendance, evidences, averages of marks, conclusions, planning, voice notes) and no combination of the other tools answers it, with the topic as `tema` | — |
+| `sin_herramienta` | Nothing: the model calls it when the answer needs data the chat does not expose yet (voice notes, payments, discipline incidents, averages of marks) and no combination of the other tools answers it, with the topic as `tema` | — |
 
 The block column is what each tool shows with `mostrar_bloque=true`.
 

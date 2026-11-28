@@ -17,9 +17,13 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from chat.tools import (
+    assessment_coverage,
+    attendance,
     compare_periods,
     competency_risk,
+    conclusions,
     levels_summary,
+    planning_progress,
     promotion,
     school,
     scope,
@@ -49,6 +53,10 @@ REGISTRY: dict[str, Tool] = {
         competency_risk.TOOL,
         promotion.TOOL,
         student_history.TOOL,
+        planning_progress.TOOL,
+        assessment_coverage.TOOL,
+        conclusions.TOOL,
+        attendance.TOOL,
         scope.OUT_OF_SCOPE_TOOL,
         scope.NO_TOOL_TOOL,
     )

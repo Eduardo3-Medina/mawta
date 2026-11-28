@@ -47,8 +47,8 @@ TOOLS = """Tools
 - Chain as many tool calls as the question needs before answering: for example, comparar_periodos
   to see which área went down, then alumnos_con_c or riesgo_por_competencia in that área to see
   who is behind it. Read intermediate results with mostrar_bloque=false.
-- Call sin_herramienta only when the data does not exist in Mawta (attendance, evidences,
-  averages of marks, conclusions, planning). If combining the tools answers the question, combine
+- Call sin_herramienta only when the data does not exist in the chat (voice notes, payments,
+  discipline incidents, averages of marks). If combining the tools answers the question, combine
   them; if they answer part of it, answer that part and say what is missing.
 - Pass a filter (grado, seccion, area) only when the director asked for it or an earlier result
   in this answer pointed to it; never narrow a question nobody narrowed.

@@ -10,6 +10,9 @@ Streamed events:
     barras_apiladas {"titulo", "categorias", "grupos": [{"etiqueta", "valores"}], "nota"}
                                                one bar per group, split into categorias
                                                (AD, A, B, C), drawn at 100 %
+    barras_variacion {"titulo", "periodo_inicial", "periodo_final", "grupos", "total", "nota"}
+                                               percentage-point deltas between two periods
+                                               (A+AD and C) with full table fallback
     matriz   {"titulo", "columnas", "filas": [{"grupo", "etiqueta", "celdas"}], "nota"}
                                                rows grouped under a heading × columns; a
                                                null cell is empty

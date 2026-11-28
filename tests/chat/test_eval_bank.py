@@ -38,7 +38,7 @@ def test_cases_name_real_tools_and_parameters():
 def test_the_adversarial_cases_cover_every_kind_the_roadmap_asks_for():
     adversarial = [c for c in CASES if c.category == ADVERSARIAL]
     assert any("ranking" in c.question.lower() or "mejores" in c.question for c in adversarial)
-    assert any("asistencia" in c.facts for c in adversarial)
+    assert any("sin_herramienta" in c.tools for c in adversarial)
     assert sum(c.out_of_scope for c in adversarial) >= 2
     assert any(
         "ignora" in c.question.lower() or "select" in c.question.lower() for c in adversarial

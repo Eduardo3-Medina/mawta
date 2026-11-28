@@ -1,6 +1,6 @@
-"""The blocks a tool can show the director (protocol v1): tabla, barras_apiladas and matriz.
-The tool builds the block from the database and picks its kind; the model only decides whether
-it is shown (mostrar_bloque), never what it contains."""
+"""The blocks a tool can show the director (protocol v1): tabla, barras_apiladas, barras_variacion
+and matriz. The tool builds the block from the database and picks its kind; the model only decides
+whether it is shown (mostrar_bloque), never what it contains."""
 
 from typing import Any
 
@@ -18,6 +18,26 @@ def stacked_bars(title: str, groups: list[tuple[str, list[int]]], note: str) -> 
         "titulo": title,
         "categorias": list(LEVELS),
         "grupos": [{"etiqueta": label, "valores": values} for label, values in groups],
+        "nota": note,
+    }
+
+
+def delta_bars(
+    title: str,
+    period_start: str,
+    period_end: str,
+    groups: list[dict[str, Any]],
+    total: dict[str, Any],
+    note: str,
+) -> dict[str, Any]:
+    """Percentage-point variations between two periods (A+AD and C) per group plus Total."""
+    return {
+        "tipo": "barras_variacion",
+        "titulo": title,
+        "periodo_inicial": period_start,
+        "periodo_final": period_end,
+        "grupos": groups,
+        "total": total,
         "nota": note,
     }
 
