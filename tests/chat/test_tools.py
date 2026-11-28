@@ -44,7 +44,7 @@ async def call(
         await db.close()
 
 
-def test_thirteen_tools_each_with_a_status_and_closed_parameters():
+def test_sixteen_tools_each_with_a_status_and_closed_parameters():
     names = [t["function"]["name"] for t in TOOLS]
     assert names == [
         "datos_del_colegio",
@@ -58,6 +58,9 @@ def test_thirteen_tools_each_with_a_status_and_closed_parameters():
         "cobertura_de_evaluaciones",
         "estado_de_conclusiones",
         "asistencia",
+        "experiencias_y_criterios",
+        "notas_de_voz_docentes",
+        "participacion_docentes",
         "fuera_de_alcance",
         "sin_herramienta",
     ]

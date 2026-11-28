@@ -22,6 +22,7 @@ from chat.tools import (
     compare_periods,
     competency_risk,
     conclusions,
+    experiences_criteria,
     levels_summary,
     planning_progress,
     promotion,
@@ -29,6 +30,8 @@ from chat.tools import (
     scope,
     student_history,
     students_with_c,
+    teacher_activity,
+    teacher_voice_notes,
 )
 from chat.tools.base import SHOW_BLOCK, Tool, ToolOutcome
 
@@ -57,6 +60,9 @@ REGISTRY: dict[str, Tool] = {
         assessment_coverage.TOOL,
         conclusions.TOOL,
         attendance.TOOL,
+        experiences_criteria.TOOL,
+        teacher_voice_notes.TOOL,
+        teacher_activity.TOOL,
         scope.OUT_OF_SCOPE_TOOL,
         scope.NO_TOOL_TOOL,
     )

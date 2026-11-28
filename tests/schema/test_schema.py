@@ -97,7 +97,16 @@ def test_a_director_only_sees_their_own_feedback(db: Connection) -> None:
 
 def test_the_chat_role_reads_views_not_tables(db: Connection) -> None:
     as_director(db, uuid.uuid4())
-    for view in ("students", "planning", "assessments", "conclusions", "attendance"):
+    for view in (
+        "students",
+        "planning",
+        "assessments",
+        "conclusions",
+        "attendance",
+        "criteria",
+        "voice_notes",
+        "teacher_activity",
+    ):
         db.execute(text(f"select count(*) from chat_api.{view}"))
     for table in (
         "students",
@@ -105,6 +114,10 @@ def test_the_chat_role_reads_views_not_tables(db: Connection) -> None:
         "assessments",
         "descriptive_conclusions",
         "attendance_records",
+        "evaluation_criteria",
+        "voice_notes",
+        "agent_generations",
+        "users",
     ):
         with pytest.raises(ProgrammingError, match="permission denied"):
             with db.begin_nested():

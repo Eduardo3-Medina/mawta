@@ -350,6 +350,51 @@ async def resolve_student(conn: AsyncConnection, text: str) -> dict[str, Any]:
     raise Clarify(f'No encontré a ningún alumno "{text}" en el año activo.', [])
 
 
+# --- teachers ---------------------------------------------------------------------------------
+
+_TEACHER_PREFIXES = frozenset(
+    {"prof", "profe", "profesor", "profesora", "docente", "maestro", "maestra", "lic", "mg", "miss"}
+)
+DOCENTE_HINT = "Teacher name or surname, only when the director named one. Empty = every teacher."
+
+
+async def resolve_teacher(conn: AsyncConnection, text: str) -> dict[str, Any]:
+    """A teacher by name or surname, in any order, accents ignored. Common titles ("profesor",
+    "docente") are ignored when another word is present."""
+    t = v.teacher_activity.c
+    rows = await fetch_rows(
+        conn,
+        select(t.teacher_id, t.teacher, t.title, t.status, t.classes_count, t.subjects).order_by(
+            t.teacher
+        ),
+    )
+    all_options = [r["teacher"] for r in rows if r["status"] == "active"] or [
+        r["teacher"] for r in rows
+    ]
+    raw_tokens = [tok for tok in tokens(text) if len(tok) >= 2]
+    stripped = [tok for tok in raw_tokens if tok not in _TEACHER_PREFIXES]
+    wanted = stripped or raw_tokens
+    if not wanted:
+        raise Clarify("¿De qué docente? Escribe su nombre o apellido.", all_options)
+
+    def matches(r: dict[str, Any]) -> bool:
+        parts = tokens(r["teacher"] or "")
+        return all(any(p.startswith(w) for p in parts) for w in wanted)
+
+    found = [r for r in rows if matches(r)]
+    if len(found) > 1:
+        active = [r for r in found if r["status"] == "active"]
+        if len(active) == 1:
+            return active[0]
+        raise Clarify(
+            f'Hay varios docentes que coinciden con "{text}". ¿Cuál?',
+            [r["teacher"] for r in found],
+        )
+    if len(found) == 1:
+        return found[0]
+    raise Clarify(f'No encontré a ningún docente "{text}".', all_options)
+
+
 # --- the common filters ---------------------------------------------------------------------
 
 

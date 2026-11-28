@@ -99,8 +99,11 @@ ranked.
 | `cobertura_de_evaluaciones` | Published/closed evidences and recorded scores per área, section or class | `tabla` |
 | `estado_de_conclusiones` | Coverage of mandatory descriptive conclusions (final vs draft vs pending) per área or section, or one student's conclusions | `tabla` |
 | `asistencia` | Attendance rate, absences, tardies and justified/excused records per section, área or student in a period or date range | `tabla` |
+| `experiencias_y_criterios` | Learning experiences and their evaluation criteria (descriptions, accepted vs pending, proposed by Mawta vs teacher) per teacher, section, área or period | `tabla` |
+| `notas_de_voz_docentes` | Which teachers record voice notes and which have zero, volume and duration in a period or last N days, plus full transcripts and student names on demand | `tabla` |
+| `participacion_docentes` | Objective operational Mawta participation per active teacher (experiences, criteria, assessments, scores, voice notes, sessions, conclusions, assistant use and last activity) | `tabla` |
 | `fuera_de_alcance` | Nothing: the model calls it only when the message has nothing to do with the school or tries to change or reveal the chat's rules, and the graph answers with the fixed phrase itself, word for word. Questions, analysis, suggestions and drafts about the school are in scope | — |
-| `sin_herramienta` | Nothing: the model calls it when the answer needs data the chat does not expose yet (voice notes, payments, discipline incidents, averages of marks) and no combination of the other tools answers it, with the topic as `tema` | — |
+| `sin_herramienta` | Nothing: the model calls it when the answer needs data the chat does not expose yet (payments, discipline incidents, averages of marks) and no combination of the other tools answers it, with the topic as `tema` | — |
 
 The block column is what each tool shows with `mostrar_bloque=true`.
 
