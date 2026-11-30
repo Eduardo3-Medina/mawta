@@ -3,16 +3,6 @@
 Mawta's backend: one Python service per school, with the API, the job worker, the AI agents and the
 director chat. Each school has its own Postgres database, and there is no tenant anywhere.
 
-Stack:
-- Python 3.14 with `uv`, Starlette and uvicorn.
-- SQLAlchemy 2 **Core**. The typed models in `src/mawta_schema/` are used without an ORM `Session`.
-- psycopg 3, Alembic and alembic_utils.
-- LangGraph for the chat.
-- Tooling: `ruff`, `pyright` and `pytest` against a real Postgres.
-
-Read `README.md`, then `docs/schema.md` before touching the schema, and `docs/director-chat.md`
-before touching `src/chat/`.
-
 ### Conventions
 
 - The schema changes in `src/mawta_schema/` first. Then generate the migration with
