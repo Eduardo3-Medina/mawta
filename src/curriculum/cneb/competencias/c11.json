@@ -1,6 +1,6 @@
 {
   "numero_cneb": 11,
-  "nombre": "Lee textos escritos en castellano como segunda lengua",
+  "nombre": "Lee diversos tipos de textos escritos en castellano como segunda lengua",
   "capacidades": [
     {
       "numero": 1,
@@ -26,15 +26,15 @@
     },
     {
       "nivel": 3,
-      "texto": "Lee críticamente diversos tipos de textos breves de estructura simple que tratan sobre temas cotidianos, en los que predomina vocabulario conocido e ilustraciones. Identifica y relaciona información ubicada en distintas partes del texto. Expresa sus gustos y preferencias sobre el contenido de un texto en su lengua materna."
+      "texto": "Lee diversos tipos de textos breves de estructura simple que tratan sobre temas cotidianos, en los que predomina vocabulario conocido e ilustraciones. Identifica y relaciona información ubicada en distintas partes del texto. Expresa sus gustos y preferencias sobre el contenido de un texto en su lengua materna."
     },
     {
       "nivel": 4,
-      "texto": "Lee críticamente diversos tipos de textos de estructura simple que presentan vocabulario variado. Identifica y relaciona información ubicada en distintas partes del texto (semejanzas y diferencias), infiere el propósito y el tema central e interpreta el sentido de un texto relacionándolo con alguna situación de su contexto sociocultural. Reconoce la utilidad de elementos formales básicos en el texto. Opina de forma breve sobre las ideas del texto."
+      "texto": "Lee diversos tipos de textos de estructura simple que presentan vocabulario variado. Identifica y relaciona información ubicada en distintas partes del texto (semejanzas y diferencias), infiere el propósito y el tema central e interpreta el sentido de un texto relacionándolo con alguna situación de su contexto sociocultural. Reconoce la utilidad de elementos formales básicos en el texto. Opina de forma breve sobre las ideas del texto."
     },
     {
       "nivel": 5,
-      "texto": "Lee críticamente diversos tipos de textos con algunos elementos complejos que presentan vocabulario variado. Relaciona información ubicada en distintas partes del texto, infiere el propósito comunicativo, el tema central y las ideas principales. Interpreta integrando información explícita e implícita para construir el sentido de un texto relacionándolo con su contexto sociocultural. Reconoce la utilidad de elementos formales. Opina sobre sucesos e ideas del texto justificando su posición."
+      "texto": "Lee diversos tipos de textos con algunos elementos complejos que presentan vocabulario variado. Relaciona información ubicada en distintas partes del texto, infiere el propósito comunicativo, el tema central y las ideas principales. Interpreta integrando información explícita e implícita para construir el sentido de un texto relacionándolo con su contexto sociocultural. Reconoce la utilidad de elementos formales. Opina sobre sucesos e ideas del texto justificando su posición."
     },
     {
       "nivel": 6,
