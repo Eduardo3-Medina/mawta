@@ -272,6 +272,7 @@ async def _answer(
                     "db": db,
                     "ctx": ctx,
                     "trace": trace,
+                    "deps": chat.tool_deps(),
                 }
             }
             graph_input = {
