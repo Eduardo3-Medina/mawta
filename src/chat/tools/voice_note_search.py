@@ -15,6 +15,10 @@ student, grade/section, área, teacher, periods):
   sweep (no vector yet) is found too.
 Both rankings are fused with Reciprocal Rank Fusion. The director reads the original transcript,
 names included; the redacted one only ever becomes a vector.
+
+The question is embedded the same way: every word of it that is part of an active student's name
+becomes [ESTUDIANTE] first, so no student's name reaches the embeddings provider and the question
+is compared with name-free vectors. The search by words uses the question as written.
 """
 
 import re
@@ -68,6 +72,51 @@ def _resolve_periods(all_terms: list[dict[str, Any]], text: str) -> list[dict[st
         if term["id"] not in {t["id"] for t in out}:
             out.append(term)
     return sorted(out, key=lambda t: t["sequence"])
+
+
+TOKEN_STUDENT = "[ESTUDIANTE]"
+_WORD = re.compile(r"[^\W\d_]+")  # letters only, accents included
+
+
+def redact_names(text: str, names: set[str]) -> str:
+    """The text with every word that is part of a student's name replaced by [ESTUDIANTE]; a
+    sequence of such words ("Mateo Quispe Rojas") becomes one. `names` holds the name parts as
+    resolve.tokens() writes them (lowercase, no accents). Words of one letter are never names.
+    Over-redaction is accepted: a surname that is also a common word ("Paz") goes too."""
+
+    out: list[str] = []
+    last = 0
+    after_name = False
+    for word in _WORD.finditer(text):
+        gap = text[last : word.start()]
+        if len(word.group()) >= 2 and resolve.norm(word.group()) in names:
+            # Only spaces since the previous name: the same person, one token.
+            if not (after_name and gap.isspace()):
+                out.append(gap + TOKEN_STUDENT)
+            after_name = True
+        else:
+            out.append(gap + word.group())
+            after_name = False
+        last = word.end()
+    out.append(text[last:])
+    return "".join(out)
+
+
+async def _student_name_parts(conn: AsyncConnection) -> set[str]:
+    """Every part of every active student's name, as resolve.tokens() writes it: the same students
+    and the same normalisation resolve.resolve_student reads."""
+    s = v.students.c
+    rows = await fetch_rows(
+        conn,
+        select(s.given_name, s.preferred_name, s.paternal_surname, s.maternal_surname)
+        .where(s.academic_year_status == "active")
+        .distinct(),
+    )
+    parts: set[str] = set()
+    for r in rows:
+        for value in r.values():
+            parts.update(resolve.tokens(value or ""))
+    return parts
 
 
 def _or_query(consulta: str) -> Any:
@@ -181,8 +230,10 @@ async def run_with_deps(conn: AsyncConnection, args: Args, deps: ToolDeps) -> To
                 "resultados vienen solo de las palabras de la consulta."
             )
         else:
+            # Names out before the question leaves for the embeddings model.
+            query_text = redact_names(consulta, await _student_name_parts(conn))
             try:
-                [query_vector] = await deps.embedder.embed([consulta], query=True)
+                [query_vector] = await deps.embedder.embed([query_text], query=True)
             except LLMError:
                 avisos.append(
                     "El modelo de búsqueda por significado no respondió: estos resultados vienen "

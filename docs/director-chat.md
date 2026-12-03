@@ -138,6 +138,10 @@ it, reads the notes it returns and writes the synthesis, citing teacher, área a
   search uses words only and says so in `avisos`.
 - **What the director reads.** The original transcript, names included. The redacted text only
   ever becomes a vector.
+- **The question.** Before the question is embedded, every word of it that is part of an active
+  student's name becomes `[ESTUDIANTE]` (`redact_names`), so no student's name reaches the
+  embeddings provider and the question is compared with name-free vectors. The search by words
+  uses the question as written. A surname that is also a common word ("Paz") is replaced too.
 - **`menciona`.** The classmates the sweep recognised in each note
   (`chat_api.voice_note_mentions`, from the current `voice_note_redactions` rows). Only
   classmates of the same section: that is what the sweep knows.

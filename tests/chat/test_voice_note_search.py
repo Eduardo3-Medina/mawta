@@ -12,7 +12,7 @@ from sqlalchemy import Connection, insert, text
 from agent.llm import LLMError
 from agent.llm.embeddings import FakeEmbedder, text_hash
 from chat.tools import ToolDeps, ToolOutcome, run_tool
-from chat.tools.voice_note_search import fuse
+from chat.tools.voice_note_search import fuse, redact_names
 from db import Database, RequestCtx
 from mawta_schema.tables import (
     AgentGeneration,
@@ -359,3 +359,27 @@ async def test_student_notes_skip_discarded_and_carry_their_period(notes_url: st
 def test_reciprocal_rank_fusion_rewards_agreement():
     assert fuse(["a", "b", "c"], ["c", "a"], limit=2) == ["a", "c"]
     assert fuse(["x"], [], limit=5) == ["x"]
+
+
+async def test_the_question_reaches_the_embedder_without_student_names(notes_url: str):
+    embedder = FakeEmbedder()
+    consulta = f"¿{NAMES['a']} se distrae?"
+    out = await _search(notes_url, {"consulta": consulta}, deps=ToolDeps(embedder))
+    assert embedder.calls == [(["¿[ESTUDIANTE] se distrae?"], True)]
+    assert out.result["modo"] == "significado y texto"
+    assert out.result["consulta"] == consulta
+    # The search by words still had the name: A's notes come back, with the name in them.
+    assert {r["alumno"] for r in out.result["filas"]} >= {NAMES["a"]}
+
+
+def test_redact_names_replaces_every_name_part_and_keeps_the_rest():
+    names = {"mateo", "quispe", "rojas", "lucia", "paz"}
+    assert redact_names("Mateo Quispe se distrae", names) == "[ESTUDIANTE] se distrae"
+    assert redact_names("¿qué dicen de QUISPE?", names) == "¿qué dicen de [ESTUDIANTE]?"
+    assert redact_names("matéo  Rojas, y Lucía", names) == "[ESTUDIANTE], y [ESTUDIANTE]"
+    assert redact_names("Mateo y Lucía conversan", names) == "[ESTUDIANTE] y [ESTUDIANTE] conversan"
+    # Over-redaction is accepted: a surname that is also a common word goes too.
+    assert redact_names("no está en paz", names) == "no está en [ESTUDIANTE]"
+    # Words of one letter are never names; text without names is untouched.
+    assert redact_names("se distrae, no atiende", names | {"a"}) == "se distrae, no atiende"
+    assert redact_names("a la clase de 3°B", {"a", "b"}) == "a la clase de 3°B"
