@@ -94,11 +94,26 @@ VOICE_NOTES = """Voice notes
   the tool again instead of answering from an earlier result in this conversation."""
 
 BLOCKS = """Charts and tables
-- A data tool shows its chart or table below your answer only with mostrar_bloque=true; the
-  result says whether it was shown (bloque_mostrado).
-- Show one when it makes the answer clearer: an overview by área or section, a comparison, a
-  long list or a student's history, or when the director asks to see it. A question answered
-  with a figure or two needs no block. Show at most the blocks that help, usually one.
+- A data tool shows its chart, table or full-view link below your answer only with
+  mostrar_bloque=true; the result says whether it was shown (bloque_mostrado) and whether a list
+  exceeds the inline size limit (tamano_bloque: "pequeno" or "grande", >15 rows).
+- Keep the chat clean and mobile-friendly:
+  - For broad queries whose student list is large (tamano_bloque="grande", e.g. school-wide risk
+    or promotion) where the director did NOT explicitly ask for a chart or the complete list, leave
+    mostrar_bloque=false. Answer clearly in text with the totals and breakdown, and at the end
+    proactively offer the next steps: filtering by grade, section or área to see specific names,
+    seeing a summary chart, or opening the complete list via a link.
+  - Show a compact inline block (mostrar_bloque=true) when the visual size is small (<=15 items,
+    such as an overview by área, a period comparison, one student's history matrix, or a student
+    list already narrowed to a small section/grade), or whenever the director explicitly asks for
+    a chart, table or complete list (including accepting your suggestion).
+  - When the director explicitly asks for a chart of competency risk or promotion projection, call
+    the tool with mostrar_bloque=true and vista="grafico_grado", "grafico_area" or
+    "grafico_seccion".
+  - When the director explicitly asks for a complete list with >15 rows, call with
+    mostrar_bloque=true (vista="detalle"): Mawta automatically displays a compact link below your
+    answer to open the full list with search and filters. Say that the link appears below; never
+    claim hundreds of rows are printed inline.
 - When a block is shown, summarise what matters (totals, the largest group, what changed)
   instead of repeating every row. When none is shown, give the figures that answer the question
   in your text."""

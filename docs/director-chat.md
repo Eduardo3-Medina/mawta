@@ -49,8 +49,9 @@ All routes are under `/api/v1/chat`.
 | `POST /threads` | A new empty chat (201) |
 | `PATCH /threads/{id}` | Renames a chat: `{"title": "..."}`, at most 200 characters |
 | `DELETE /threads/{id}` | Deletes a chat and its checkpoints (204) |
-| `GET /threads/{id}/messages` | The messages, as protocol v1 blocks (Mawta answers include saved `feedback`) |
-| `POST /threads/{id}/messages` | Asks a question: `{"texto": "..."}`. The answer streams as SSE. It is built and saved by its own task: if the connection drops mid-stream, the answer is still completed and saved, and `GET …/messages` shows it |
+| `GET /threads/{id}/messages` | The messages, as protocol v1 blocks in text-first order (oversized blocks projected as `enlace_bloque`; Mawta answers include saved `feedback`) |
+| `GET /threads/{id}/messages/{messageId}/blocks/{blockIndex}` | Full stored data block for an `enlace_bloque` dedicated view |
+| `POST /threads/{id}/messages` | Asks a question: `{"texto": "..."}`. The answer streams as SSE (`texto` first, then data blocks or `enlace_bloque`). It is built and saved by its own task: if the connection drops mid-stream, the answer is still completed and saved, and `GET …/messages` shows it |
 | `PUT /messages/{id}/feedback` | Saves or updates director feedback on a Mawta answer: `{"rating": 1 \| -1, "reason"?: "...", "comment"?: "..."}` (also sent to Langfuse as `director_feedback` when traced) |
 | `DELETE /messages/{id}/feedback` | Removes saved feedback on a Mawta answer (204) |
 
@@ -59,8 +60,10 @@ Someone else's chat answers 404, never 403.
 **Protocol v1** (`protocol.py`). Every event carries `"version": 1` and a `tipo`:
 - `estado`: what the chat is doing, for example "Consultando los datos del colegio…";
 - `texto`: a piece of the answer, in `delta`;
-- `tabla`, `barras_apiladas`, `barras_variacion` and `matriz`: blocks from a tool, sent only when the model asked to
-  show them (`mostrar_bloque`);
+- `tabla`, `barras`, `barras_apiladas`, `barras_variacion`, `matriz`, and `enlace_bloque`: blocks
+  from a tool, sent below `texto` only when the model asked to show them (`mostrar_bloque`); blocks
+  above the inline visual limit (>15 rows or >15 bar groups) are projected to `enlace_bloque` so
+  the director can open them in a dedicated full-screen view;
 - `error`;
 - `fin`: the last event, with the saved message's `message_id`.
 

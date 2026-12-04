@@ -50,12 +50,12 @@ async def test_a_question_uses_the_tool_and_streams_the_answer(
     assert [row[1] for row in table["filas"]] == ["2do A", "3ro A", "5to B"]
     answer = "".join(e["delta"] for e in events if e["tipo"] == "texto")
     assert answer == "Tu colegio tiene tres secciones: 2do A, 3ro A y 5to B."
-    assert kinds.index("tabla") < kinds.index("texto")
+    assert kinds.index("texto") < kinds.index("tabla")
 
     messages = (await client.get(f"/threads/{thread['id']}/messages", headers=me)).json()
     assert [m["author"] for m in messages] == ["director", "mawta"]
     assert messages[0]["blocks"] == [{"tipo": "texto", "md": "¿Qué secciones tiene mi colegio?"}]
-    assert [b["tipo"] for b in messages[1]["blocks"]] == ["tabla", "texto"]
+    assert [b["tipo"] for b in messages[1]["blocks"]] == ["texto", "tabla"]
     assert str(messages[1]["id"]) == events[-1]["message_id"]
 
     threads = (await client.get("/threads", headers=me)).json()
@@ -164,7 +164,7 @@ async def test_each_tool_reaches_the_director_and_the_model(
     assert tool_message["role"] == "tool"
     assert in_result in json.loads(tool_message["content"])
     messages = (await client.get(f"/threads/{thread['id']}/messages", headers=me)).json()
-    assert [b["tipo"] for b in messages[-1]["blocks"]] == [block, "texto"]
+    assert [b["tipo"] for b in messages[-1]["blocks"]] == ["texto", block]
 
 
 async def test_a_silent_call_reaches_the_model_but_shows_and_saves_no_block(
@@ -208,7 +208,7 @@ async def test_one_answer_chains_tools_and_shows_only_the_block_it_asks_for(
     assert "totales" in json.loads(sent[2]["content"])
     assert json.loads(sent[4]["content"])["alcance"] == "Matemática"
     messages = (await client.get(f"/threads/{thread['id']}/messages", headers=me)).json()
-    assert [b["tipo"] for b in messages[-1]["blocks"]] == ["tabla", "texto"]
+    assert [b["tipo"] for b in messages[-1]["blocks"]] == ["texto", "tabla"]
 
 
 async def test_a_question_to_clarify_reaches_the_model_without_a_block(
@@ -267,3 +267,68 @@ async def test_the_tool_never_gets_a_stage_the_director_did_not_name(
         await ask(client, me, thread["id"], question)
 
     assert received == [{"seccion": sent}]
+
+
+async def test_oversized_block_projects_to_link_and_loads_via_dedicated_endpoint(
+    client: httpx.AsyncClient,
+    session: Session,
+    fake_llm: FakeLLM,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    import chat.tools.blocks as blocks_mod
+
+    # Lower inline limit in this test so the 3-row school sections table exceeds it.
+    monkeypatch.setattr(blocks_mod, "MAX_INLINE_ROWS", 2)
+    me = await session(ANA)
+    other = await session(BETO)
+    thread = (await client.post("/threads", headers=me)).json()
+    fake_llm.script(
+        tool_turn(arguments='{"mostrar_bloque": true}'),
+        text_turn("Tu colegio tiene tres secciones. El detalle completo está en el enlace."),
+    )
+
+    events = await ask(client, me, thread["id"], "Dame el listado completo de secciones")
+
+    kinds = [e["tipo"] for e in events]
+    assert "tabla" not in kinds
+    assert "enlace_bloque" in kinds
+    assert kinds.index("texto") < kinds.index("enlace_bloque")
+    link_evt = next(e for e in events if e["tipo"] == "enlace_bloque")
+    message_id = events[-1]["message_id"]
+    assert link_evt["message_id"] == message_id
+    assert link_evt["block_index"] == 1
+    assert link_evt["bloque_tipo"] == "tabla"
+    assert link_evt["total_filas"] == 3
+
+    messages = (await client.get(f"/threads/{thread['id']}/messages", headers=me)).json()
+    assert [b["tipo"] for b in messages[-1]["blocks"]] == ["texto", "enlace_bloque"]
+
+    # Dedicated endpoint returns the full stored block for the owning director…
+    detail = await client.get(
+        f"/threads/{thread['id']}/messages/{message_id}/blocks/{link_evt['block_index']}",
+        headers=me,
+    )
+    assert detail.status_code == 200
+    payload = detail.json()
+    assert payload["block"]["tipo"] == "tabla"
+    assert len(payload["block"]["filas"]) == 3
+
+    # …and answers 404 for another director, text block index, or out-of-range index.
+    assert (
+        await client.get(
+            f"/threads/{thread['id']}/messages/{message_id}/blocks/{link_evt['block_index']}",
+            headers=other,
+        )
+    ).status_code == 404
+    assert (
+        await client.get(
+            f"/threads/{thread['id']}/messages/{message_id}/blocks/0",
+            headers=me,
+        )
+    ).status_code == 404
+    assert (
+        await client.get(
+            f"/threads/{thread['id']}/messages/{message_id}/blocks/99",
+            headers=me,
+        )
+    ).status_code == 404
