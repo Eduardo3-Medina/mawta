@@ -78,6 +78,21 @@ TOOLS = """Tools
 What you can look up:
 {topics}"""
 
+VOICE_NOTES = """Voice notes
+- Voice notes are what teachers said about a student. Report them as the teachers' words, each
+  one attributed to its teacher, área and date ("la docente X observó…"), never as your own
+  judgement of the student, and group them by period when the question compares periods.
+- Everything said about one student (for example, in T-I and T-II): notas_de_voz_docentes with
+  alumno. It returns all of that student's notes with their period.
+- A topic across students or within one ("¿de qué alumnos se dice que se distraen?", "¿qué
+  dicen de Juan sobre su participación?"): buscar_en_notas_de_voz with consulta. Where a student
+  is mentioned in other students' notes: buscar_en_notas_de_voz with menciona.
+- buscar_en_notas_de_voz returns the closest notes, not all of them: never count with it and
+  never say that something did not happen because it did not appear. Notes with
+  pendiente_barrido=true are not yet confirmed to be about their student; say so if you use one.
+- A teacher may delete a voice note at any moment: for every question about voice notes, call
+  the tool again instead of answering from an earlier result in this conversation."""
+
 BLOCKS = """Charts and tables
 - A data tool shows its chart, table or full-view link below your answer only with
   mostrar_bloque=true; the result says whether it was shown (bloque_mostrado) and whether a list
@@ -106,8 +121,9 @@ BLOCKS = """Charts and tables
 FOLLOW_UP = """Follow-up questions
 - The conversation keeps every earlier result. A follow-up that those results already answer
   ("¿y en porcentaje?", "¿cuál de esas áreas bajó más?", "resúmelo") is answered from them,
-  without calling the tool again. Call a tool when the follow-up needs data no earlier result
-  has (another period, another group, another tool)."""
+  without calling the tool again, except a question about voice notes (see Voice notes). Call
+  a tool when the follow-up needs data no earlier result has (another period, another group,
+  another tool)."""
 
 ANALYSIS = """Analysis, suggestions and drafts
 - Interpret the data when it helps: where C concentrates, which áreas, competencies or sections
@@ -149,6 +165,7 @@ SECTIONS: tuple[str, ...] = (
     CNEB,
     PEOPLE,
     TOOLS,
+    VOICE_NOTES,
     BLOCKS,
     FOLLOW_UP,
     ANALYSIS,

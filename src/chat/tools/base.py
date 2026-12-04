@@ -8,6 +8,7 @@ from typing import Any, cast, override
 from sqlalchemy import Executable
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from agent.llm.embeddings import Embedder
 from chat.tools.blocks import MAX_INLINE_ROWS
 
 # At most this many rows go to the model; the director's block always carries them all.
@@ -60,6 +61,17 @@ Run = Callable[[AsyncConnection, Args], Awaitable[ToolOutcome]]
 
 
 @dataclass(frozen=True)
+class ToolDeps:
+    """What a tool may need besides the database, built once by the chat service from its
+    settings: today only the embeddings model of the voice-note search (None without one)."""
+
+    embedder: Embedder | None = None
+
+
+RunWithDeps = Callable[[AsyncConnection, Args, ToolDeps], Awaitable[ToolOutcome]]
+
+
+@dataclass(frozen=True)
 class Param:
     description: str
     kind: str = "string"  # "string", "integer" or "boolean"
@@ -98,6 +110,9 @@ class Tool:
     # What it lets the chat look up, in Spanish, for the list in the system prompt. Empty for the
     # tools that look nothing up (fuera_de_alcance, sin_herramienta).
     topic: str = ""
+    # For a tool that needs more than the database (ToolDeps). run_tool uses it when the chat
+    # hands in its deps; `run` stays the same tool without them.
+    run_deps: RunWithDeps | None = None
 
     @property
     def shows_blocks(self) -> bool:

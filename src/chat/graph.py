@@ -143,7 +143,7 @@ def build_graph(llm: LLM, max_model_calls: int, checkpointer: Any):
                         )
                     else:
                         try:
-                            outcome = await run_tool(name, tool_in, conn)
+                            outcome = await run_tool(name, tool_in, conn, configurable.get("deps"))
                         except Exception:
                             log.exception("tool %s failed", name)
                             outcome = ToolOutcome(

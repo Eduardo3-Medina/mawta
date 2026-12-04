@@ -250,9 +250,9 @@ async def test_the_tool_never_gets_a_stage_the_director_did_not_name(
     received: list[Any] = []
     real_run_tool = chat.graph.run_tool
 
-    async def spy(name: str, tool_input: Any, conn: Any) -> Any:
+    async def spy(name: str, tool_input: Any, conn: Any, deps: Any = None) -> Any:
         received.append(tool_input)
-        return await real_run_tool(name, tool_input, conn)
+        return await real_run_tool(name, tool_input, conn, deps)
 
     monkeypatch.setattr(chat.graph, "run_tool", spy)
     me = await session(ANA)
