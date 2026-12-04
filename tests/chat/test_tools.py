@@ -1,13 +1,23 @@
 """The data tools against tests/fixtures_levels.py: one case per rule of the glossary, the
 resolution of what the director wrote, and when a tool shows its block (mostrar_bloque)."""
 
+import json
 from collections.abc import Iterator
 from typing import Any
 
 import pytest
 
-from chat.tools import REGISTRY, TOOL_STATUS, TOOLS, TOPICS, ToolOutcome, block_requested, run_tool
-from chat.tools.base import MOSTRAR_BLOQUE, Clarify, Param, Tool, shown
+from chat.tools import (
+    REGISTRY,
+    TOOL_STATUS,
+    TOOLS,
+    TOPICS,
+    ToolOutcome,
+    block_requested,
+    competency_risk,
+    run_tool,
+)
+from chat.tools.base import MOSTRAR_BLOQUE, Clarify, Param, Tool, rows_for_model, shown
 from chat.tools.compare_periods import pick_terms, variation
 from chat.tools.levels import Group, percentages
 from chat.tools.promotion import Area, project_end_of_cycle, project_mid_cycle, rule_for
@@ -448,24 +458,75 @@ async def test_risk_counts_consecutive_c_and_a_period_without_level_breaks_it(ch
     out = await call(chat_url, "riesgo_por_competencia", show=True)
 
     assert out.result["hasta_el_periodo"] == "Bimestre III"
+    # The model reads codes; ×N marks a streak longer than the minimum (2).
     assert [
-        (
-            r["alumno"],
-            r["cantidad_competencias"],
-            r["competencias"][0]["competencia"][:6],
-            r["competencias"][0]["racha"],
-            r["competencias"][0]["periodos"],
-        )
-        for r in out.result["filas"]
+        (r["alumno"], r["cantidad_competencias"], r["competencias"]) for r in out.result["filas"]
     ] == [
-        ("Ana Alvarez Ruiz", 1, "MAT-C1", 3, ["B-I", "B-II", "B-III"]),
-        ("Carla Cordova Ttito", 1, "MAT-C2", 2, ["B-II", "B-III"]),
+        ("Ana Alvarez Ruiz", 1, ["MAT-C1×3"]),
+        ("Carla Cordova Ttito", 1, ["MAT-C2"]),
     ]
+    names = out.result["nombres_competencias"]
+    assert list(names) == ["MAT-C1", "MAT-C2"]
+    assert all(name and "·" not in name for name in names.values())
+    assert "racha_minima" in out.result["formato_competencias"]
     # Bruno: C, —, C (broken). Diego: C, C, B (ends in B). Fabiola: one period only.
     assert out.result["alumnos_en_riesgo"] == 2
     assert out.result["total_casos_en_riesgo"] == 2
     assert out.result["tamano_bloque"] == "pequeno"
+    # The director's table keeps the full detail: names, streaks and periods.
     assert out.blocks[0]["columnas"] == ["Alumno", "Sección", "Competencias", "Detalle"]
+    assert out.blocks[0]["filas"][0][0] == "Ana Alvarez Ruiz"
+    assert out.blocks[0]["filas"][0][3] == f"MAT-C1 · {names['MAT-C1']} (3: B-I, B-II, B-III)"
+
+
+def _risk_case(student: int, code: str, streak: int) -> dict[str, Any]:
+    return {
+        "student_id": student,
+        "full_name": f"Alumno {student:03d}",
+        "section_name": f"{student % 6 + 1}ro A de primaria",
+        "competency_code": code,
+        "competency_name": f"Nombre largo de la competencia {code} del área",
+        "streak": streak,
+    }
+
+
+def test_risk_model_rows_put_the_most_affected_students_first():
+    found = [
+        _risk_case(1, "MAT-C1", 2),
+        _risk_case(2, "MAT-C1", 2),
+        _risk_case(2, "COM-C1", 2),
+        _risk_case(3, "MAT-C1", 3),
+        _risk_case(4, "COM-C1", 2),
+    ]
+    rows, names = competency_risk.compact_student_rows(found, 2)
+
+    # More competencies first; same count: the longer streak; then the original (grade) order.
+    assert [(r["alumno"], r["competencias"]) for r in rows] == [
+        ("Alumno 002", ["MAT-C1", "COM-C1"]),
+        ("Alumno 003", ["MAT-C1×3"]),
+        ("Alumno 001", ["MAT-C1"]),
+        ("Alumno 004", ["COM-C1"]),
+    ]
+    assert names == {
+        "MAT-C1": "Nombre largo de la competencia MAT-C1 del área",
+        "COM-C1": "Nombre largo de la competencia COM-C1 del área",
+    }
+
+
+def test_risk_model_rows_stay_small_for_the_whole_school():
+    # Like the demo school: 131 students, 708 cases over 30 competencies.
+    codes = [f"{area}-C{n}" for area in ("MAT", "COM", "CYT", "PS", "ING", "EPT") for n in range(5)]
+    found = [
+        _risk_case(student, codes[(student + k) % len(codes)], 2 + (k == 0 and student % 4 == 0))
+        for student in range(131)
+        for k in range(5 + (student % 3 == 0) * 3)
+    ][:708]
+    rows, _ = competency_risk.compact_student_rows(found, 2)
+
+    visible = rows_for_model(rows)["filas"]
+    assert len(visible) == 60
+    # The nested shape with full names and periods was ~47 KB for the same school.
+    assert len(json.dumps(visible, ensure_ascii=False)) < 12_000
 
 
 async def test_risk_with_a_longer_minimum(chat_url: str):

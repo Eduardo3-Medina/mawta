@@ -28,6 +28,52 @@ RULE = (
 
 VIEWS = ("detalle", "grafico_grado", "grafico_area")
 
+MODEL_ROWS_FORMAT = (
+    "Una fila por alumno, de más a menos competencias en C y, a igual cantidad, con la racha más "
+    "larga primero. Cada competencia va por su código (el nombre está en nombres_competencias); "
+    "«×N» marca una racha de N periodos y sin marca la racha es racha_minima. La racha termina en "
+    "hasta_el_periodo."
+)
+
+
+def compact_student_rows(
+    found: list[dict[str, Any]], minimum: int
+) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    """The compact rows the model reads, one per student, most affected first, and the name of
+    every competency code. The director's table keeps the full detail in grade order: names,
+    streaks and periods repeated in every row made a whole-school answer ~47 KB for the model."""
+    names: dict[str, str] = {}
+    students: dict[Any, dict[str, Any]] = {}
+    for position, r in enumerate(found):
+        code = r["competency_code"]
+        names.setdefault(code, r["competency_name"])
+        student = students.setdefault(
+            r["student_id"],
+            {
+                "alumno": r["full_name"],
+                "seccion": r["section_name"],
+                "competencias": [],
+                "racha_max": 0,
+                "position": position,
+            },
+        )
+        student["competencias"].append(code if r["streak"] == minimum else f"{code}×{r['streak']}")
+        student["racha_max"] = max(student["racha_max"], r["streak"])
+    ordered = sorted(
+        students.values(),
+        key=lambda s: (-len(s["competencias"]), -s["racha_max"], s["position"]),
+    )
+    rows = [
+        {
+            "alumno": s["alumno"],
+            "seccion": s["seccion"],
+            "cantidad_competencias": len(s["competencias"]),
+            "competencias": s["competencias"],
+        }
+        for s in ordered
+    ]
+    return rows, names
+
 
 def _stage_label(stage: str | None) -> str:
     if not stage:
@@ -186,8 +232,8 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
         )  # fmt: skip
     )
 
-    # Group rows 1-per-student so detail tables stay consistent with alumnos_con_c and promotion,
-    # and MAX_MODEL_ROWS shows up to 60 distinct students instead of ~11.
+    # Group rows 1-per-student so the director's table stays consistent with alumnos_con_c and
+    # promotion. The model reads its own compact rows instead (compact_student_rows).
     grouped_students: dict[Any, dict[str, Any]] = {}
     for r in found:
         student = grouped_students.setdefault(
@@ -214,6 +260,7 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
         }
         for s in grouped_students.values()
     ]
+    model_rows, competency_names = compact_student_rows(found, minimum)
 
     by_competency: dict[str, int] = {}
     by_grade_sets: dict[str, set[Any]] = {}
@@ -232,9 +279,11 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
         "alumnos_en_riesgo": total_students,
         "total_casos_en_riesgo": len(found),
         "casos_por_competencia": by_competency,
-        **({"alumnos_por_grado": {k: len(v) for k, v in by_grade_sets.items()}}
-           if len(by_grade_sets) > 1
-           else {}),
+        **(
+            {"alumnos_por_grado": {k: len(v) for k, v in by_grade_sets.items()}}
+            if len(by_grade_sets) > 1
+            else {}
+        ),
         **(
             {
                 "alumnos_por_area": {
@@ -248,8 +297,16 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
             else {}
         ),
         **students_by_group(found),
-        **rows_for_model(student_rows),
+        **rows_for_model(model_rows),
     }
+    if model_rows:
+        result["formato_competencias"] = MODEL_ROWS_FORMAT
+        result["nombres_competencias"] = {
+            code: competency_names[code]
+            for code in dict.fromkeys(
+                code.split("×")[0] for row in result["filas"] for code in row["competencias"]
+            )
+        }
 
     block: dict[str, Any] | None = None
     if found:
