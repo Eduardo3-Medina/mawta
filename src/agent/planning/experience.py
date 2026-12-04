@@ -1,5 +1,5 @@
-"""The experience proposal: shown for review, never saved by the agent (the teacher saves it with
-POST /classes/{id}/experiences)."""
+"""Guidance and experience proposals are shown for review, never saved by the agent. The teacher
+saves the final proposal with POST /classes/{id}/experiences."""
 
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -26,12 +26,27 @@ class _State:
     offered: set[UUID]
     chosen: list[UUID]
     term: plan_repo.PlanTerm
+    clarification_answer: str
 
 
 EXPERIENCE_TOOL = Tool(
     name="proponer_experiencia",
-    description="Registra la propuesta de experiencia de aprendizaje para la revisión del docente.",
+    description="Ayuda al docente a precisar una decisión pedagógica o propone una experiencia.",
     properties={
+        "action": {
+            "type": "string",
+            "enum": ["ask", "proposal"],
+            "description": "Pregunta breve de orientación o propuesta final.",
+        },
+        "question": {
+            "type": "string",
+            "description": "Una pregunta concreta para ayudar al docente a precisar su intención.",
+        },
+        "options": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "De dos a cuatro caminos concretos entre los que el docente puede elegir.",
+        },
         "title": {
             "type": "string",
             "description": "Título corto de la experiencia (máximo 8 palabras).",
@@ -55,7 +70,16 @@ EXPERIENCE_TOOL = Tool(
             "description": "Último día, YYYY-MM-DD, dentro de la misma ventana libre.",
         },
     },
-    required=["title", "situation_text", "competency_ids", "starts_on", "ends_on"],
+    required=[
+        "action",
+        "question",
+        "options",
+        "title",
+        "situation_text",
+        "competency_ids",
+        "starts_on",
+        "ends_on",
+    ],
 )
 
 
@@ -74,7 +98,8 @@ async def prepare(conn: AsyncConnection, gen: dict[str, Any]) -> Prepared:
         chosen = [UUID(s) for s in competency_ids]
         idea_text: Any = inp.get("idea_text") or ""
         context_text: Any = inp.get("context_text") or ""
-        if not all(isinstance(v, str) for v in (idea_text, context_text)):
+        clarification_answer: Any = inp.get("clarification_text") or ""
+        if not all(isinstance(v, str) for v in (idea_text, context_text, clarification_answer)):
             raise ValueError
     except (ValueError, TypeError, AttributeError):
         raise unprocessable("bad_request", "el pedido de propuesta no es válido") from None
@@ -130,6 +155,13 @@ async def prepare(conn: AsyncConnection, gen: dict[str, Any]) -> Prepared:
     else:
         pr += ["", "El docente no eligió competencias: elige tú entre 1 y 3 del área."]
     pr += ["", f"<idea_del_docente>\n{idea_text.strip()}\n</idea_del_docente>"]
+    if clarification_answer.strip():
+        pr += [
+            "",
+            "<precision_elegida_por_el_docente>",
+            clarification_answer.strip(),
+            "</precision_elegida_por_el_docente>",
+        ]
     if context_text.strip():
         pr += ["", f"<contexto_del_docente>\n{context_text.strip()}\n</contexto_del_docente>"]
     else:
@@ -143,15 +175,33 @@ async def prepare(conn: AsyncConnection, gen: dict[str, Any]) -> Prepared:
             system=system("experience", "\n".join(ctx)),
             prompt="\n".join(pr) + "\n",
             tool=EXPERIENCE_TOOL,
-            max_tokens=2500,
+            max_tokens=3000,
         ),
-        state=_State(offered=offered, chosen=chosen, term=term),
+        state=_State(
+            offered=offered,
+            chosen=chosen,
+            term=term,
+            clarification_answer=clarification_answer.strip(),
+        ),
     )
 
 
 async def apply(conn: AsyncConnection, gen: dict[str, Any], prepared: Prepared, answer: Any) -> Any:
     st: _State = prepared.state
     a = decode(answer)
+    action = text_of(a.get("action"))
+    if action == "ask":
+        if st.clarification_answer:
+            raise InvalidAnswer("no hagas otra pregunta después de recibir la precisión del docente")
+        question = clean(text_of(a.get("question")))
+        options = [clean(option) for option in strings_of(a.get("options"))]
+        options = [option for option in options if option]
+        if not question or not 2 <= len(options) <= 4:
+            raise InvalidAnswer("la pregunta debe incluir entre dos y cuatro opciones concretas")
+        return {"guidance": {"question": question, "options": options}}
+    if action not in ("", "proposal"):
+        raise InvalidAnswer("action debe ser ask o proposal")
+
     title = clean(text_of(a.get("title")))
     situation = text_of(a.get("situation_text")).strip()
     competency_ids = strings_of(a.get("competency_ids"))

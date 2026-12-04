@@ -102,18 +102,23 @@ async def _check_competencies_of_class(
 
 
 async def handle_create_experience_proposal(request: Request) -> Response:
-    """A proposal built from the teacher's idea. It is not saved as an experience: the app shows
-    it for review and saves it with POST /classes/{classID}/experiences."""
+    """Guidance or a proposal built from the teacher's idea. A proposal is not saved as an
+    experience: the app shows it for review and saves it with POST /classes/{classID}/experiences."""
     api, ctx = api_of(request), ctx_of(request)
     class_id = path_uuid(request, "classID")
     raw = await read_json(request)
     term = body_field(raw, "term_id", str)
     idea = body_field(raw, "idea_text", str).strip()
     context = body_field(raw, "context_text", str).strip()
+    clarification = (body_field(raw, "clarification_text", str | None) or "").strip()
     competency_ids = body_field(raw, "competency_ids", list[str])
     if len(context) > MAX_CONTEXT_RUNES:
         raise AppError(
             400, "context_too_long", "el evento o contexto no puede pasar de 300 caracteres"
+        )
+    if len(clarification) > 500:
+        raise AppError(
+            400, "clarification_too_long", "la precisión no puede pasar de 500 caracteres"
         )
     term_id = parse_uuid(term, "invalid term_id")
     if not idea:
@@ -130,6 +135,8 @@ async def handle_create_experience_proposal(request: Request) -> Response:
         payload: dict[str, Any] = {"term_id": str(term_id), "idea_text": idea}
         if context:
             payload["context_text"] = context
+        if clarification:
+            payload["clarification_text"] = clarification
         if competencies:
             payload["competency_ids"] = [str(c) for c in competencies]
         gen = await start_generation(

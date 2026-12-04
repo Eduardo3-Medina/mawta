@@ -1,7 +1,7 @@
 """Mawta's planning agent, the first agent of the multi-agent system (port of agent/planning).
 
-It proposes, from a teacher's idea and the loaded CNEB curriculum, a learning experience, its
-evaluation criteria, its planned evidences and a light session outline (contract
+It guides the teacher from a topic and learning intention to a learning experience, then proposes
+its evaluation criteria, planned evidence and a light session outline (contract
 docs/api-planificacion.md, "Generate with Mawta").
 
 It never decides: an experience proposal is returned for review and not saved; criteria,
@@ -30,7 +30,7 @@ KIND_SESSIONS = "sessions"
 
 # Changes whenever the instructions in prompts/ change, so a generation can be traced to the prompt
 # that produced it.
-PROMPT_VERSION = "planning-2026-10-13.1"
+PROMPT_VERSION = "planning-2026-12-03.1"
 
 _PROMPTS = Path(__file__).parent / "prompts"
 
