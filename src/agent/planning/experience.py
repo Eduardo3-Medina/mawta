@@ -26,6 +26,7 @@ class _State:
     offered: set[UUID]
     chosen: list[UUID]
     term: plan_repo.PlanTerm
+    mode: str
     clarification_answer: str
 
 
@@ -35,8 +36,8 @@ EXPERIENCE_TOOL = Tool(
     properties={
         "action": {
             "type": "string",
-            "enum": ["ask", "proposal"],
-            "description": "Pregunta breve de orientación o propuesta final.",
+            "enum": ["ask", "agreement", "proposal", "alternative"],
+            "description": "Conversation turn, confirmed intention, full experience, or alternative situation.",
         },
         "question": {
             "type": "string",
@@ -69,6 +70,14 @@ EXPERIENCE_TOOL = Tool(
             "type": "string",
             "description": "Último día, YYYY-MM-DD, dentro de la misma ventana libre.",
         },
+        "agreement_summary": {
+            "type": "string",
+            "description": "Brief learning intention Mawta asks the teacher to confirm.",
+        },
+        "alternative_situation_text": {
+            "type": "string",
+            "description": "Alternative version of the situation that preserves the agreed intention.",
+        },
     },
     required=[
         "action",
@@ -79,6 +88,8 @@ EXPERIENCE_TOOL = Tool(
         "competency_ids",
         "starts_on",
         "ends_on",
+        "agreement_summary",
+        "alternative_situation_text",
     ],
 )
 
@@ -99,7 +110,21 @@ async def prepare(conn: AsyncConnection, gen: dict[str, Any]) -> Prepared:
         idea_text: Any = inp.get("idea_text") or ""
         context_text: Any = inp.get("context_text") or ""
         clarification_answer: Any = inp.get("clarification_text") or ""
-        if not all(isinstance(v, str) for v in (idea_text, context_text, clarification_answer)):
+        mode = inp.get("mode") or "proposal"
+        current_situation = inp.get("current_situation") or ""
+        revision_request = inp.get("revision_request") or ""
+        conversation = inp.get("conversation") or []
+        if not all(
+            isinstance(v, str)
+            for v in (
+                idea_text,
+                context_text,
+                clarification_answer,
+                mode,
+                current_situation,
+                revision_request,
+            )
+        ) or not isinstance(conversation, list):
             raise ValueError
     except (ValueError, TypeError, AttributeError):
         raise unprocessable("bad_request", "el pedido de propuesta no es válido") from None
@@ -110,7 +135,7 @@ async def prepare(conn: AsyncConnection, gen: dict[str, Any]) -> Prepared:
     )
     plan = await plan_repo.get_plan(conn, gen["class_id"], term)
     windows = await usable_windows(conn, gen["class_id"], term)
-    if not windows:
+    if mode == "proposal" and not windows:
         raise unprocessable(
             "no_free_weeks", "No quedan semanas libres en este periodo para una experiencia nueva."
         )
@@ -152,8 +177,10 @@ async def prepare(conn: AsyncConnection, gen: dict[str, Any]) -> Prepared:
     if chosen:
         pr += ["", "El docente eligió estas competencias (usa exactamente estas): "
                + ", ".join(str(i) for i in chosen)]  # fmt: skip
-    else:
+    elif mode == "proposal":
         pr += ["", "El docente no eligió competencias: elige tú entre 1 y 3 del área."]
+    else:
+        pr += ["", "Todavía no hay competencias elegidas. No selecciones ninguna en esta etapa."]
     pr += ["", f"<idea_del_docente>\n{idea_text.strip()}\n</idea_del_docente>"]
     if clarification_answer.strip():
         pr += [
@@ -170,6 +197,60 @@ async def prepare(conn: AsyncConnection, gen: dict[str, Any]) -> Prepared:
             "Contexto del docente: ninguno. No incluyas ningún evento, feria, aniversario, "
             "campaña ni actividad social.",
         ]
+    if mode == "conversation":
+        pr += [
+            "",
+            "Mode: teacher guidance conversation. Do not draft an experience or choose competencies yet.",
+            "Read the full conversation and respond to the teacher's latest message. If a concrete learning decision is still missing, use action=ask with one short question and 2 to 4 options. If the learning intention is clear, use action=agreement and summarize the shared intention in agreement_summary. The summary must say what students will do or learn and invite the teacher to confirm or adjust it.",
+            "If the conversation is empty, start with a simple question about what the teacher wants students to do or learn with this topic.",
+        ]
+        pr += ["", "<dialogo>"]
+        for turn in conversation:
+            if not isinstance(turn, dict):
+                raise unprocessable("bad_request", "el diálogo no es válido")
+            speaker, message = turn.get("speaker"), turn.get("text")
+            if speaker not in {"docente", "mawta"} or not isinstance(message, str):
+                raise unprocessable("bad_request", "el diálogo no es válido")
+            pr.append(f"{speaker}: {message.strip()}")
+        pr.append("</dialogo>")
+    elif mode == "alternative":
+        if not current_situation.strip():
+            raise unprocessable("bad_request", "falta la situación actual")
+        pr += [
+            "",
+            "Mode: alternative situation. Preserve the topic and the agreed learning intention.",
+            "Use the current situation as a reference, but write a meaningfully different version that fits the intention. Follow any change the teacher requested (for example, move the activity inside the school and have students work in pairs). If no change was requested, suggest a practical variation inside the classroom or school. Do not add field trips, campaigns, fairs, or other events the teacher did not mention.",
+            "Return action=alternative and write only the new text in alternative_situation_text. Do not change competencies, title, or dates.",
+            "",
+            f"<situacion_actual>\n{current_situation.strip()}\n</situacion_actual>",
+        ]
+        if revision_request.strip():
+            pr += [
+                "",
+                f"<teacher_requested_change>\n{revision_request.strip()}\n</teacher_requested_change>",
+            ]
+        if clarification_answer.strip():
+            pr += [
+                "",
+                f"<agreed_learning_intention>\n{clarification_answer.strip()}\n</agreed_learning_intention>",
+            ]
+    elif mode == "proposal":
+        pr += [
+            "",
+            "Mode: experience proposal. Use the teacher-confirmed learning intention and selected competencies.",
+        ]
+        if conversation:
+            pr += ["", "<dialogo_acordado>"]
+            for turn in conversation:
+                if not isinstance(turn, dict):
+                    raise unprocessable("bad_request", "el diálogo no es válido")
+                speaker, message = turn.get("speaker"), turn.get("text")
+                if speaker not in {"docente", "mawta"} or not isinstance(message, str):
+                    raise unprocessable("bad_request", "el diálogo no es válido")
+                pr.append(f"{speaker}: {message.strip()}")
+            pr.append("</dialogo_acordado>")
+    else:
+        raise unprocessable("bad_request", "el modo de planificación no es válido")
     return Prepared(
         spec=Spec(
             system=system("experience", "\n".join(ctx)),
@@ -181,6 +262,7 @@ async def prepare(conn: AsyncConnection, gen: dict[str, Any]) -> Prepared:
             offered=offered,
             chosen=chosen,
             term=term,
+            mode=mode,
             clarification_answer=clarification_answer.strip(),
         ),
     )
@@ -191,16 +273,30 @@ async def apply(conn: AsyncConnection, gen: dict[str, Any], prepared: Prepared, 
     a = decode(answer)
     action = text_of(a.get("action"))
     if action == "ask":
-        if st.clarification_answer:
-            raise InvalidAnswer("no hagas otra pregunta después de recibir la precisión del docente")
+        if st.mode != "conversation":
+            raise InvalidAnswer("solo se pregunta durante el diálogo de orientación")
         question = clean(text_of(a.get("question")))
         options = [clean(option) for option in strings_of(a.get("options"))]
         options = [option for option in options if option]
         if not question or not 2 <= len(options) <= 4:
             raise InvalidAnswer("la pregunta debe incluir entre dos y cuatro opciones concretas")
         return {"guidance": {"question": question, "options": options}}
-    if action not in ("", "proposal"):
-        raise InvalidAnswer("action debe ser ask o proposal")
+    if action == "agreement":
+        if st.mode != "conversation":
+            raise InvalidAnswer("solo se confirma un acuerdo durante el diálogo")
+        summary = clean(text_of(a.get("agreement_summary")))
+        if not summary:
+            raise InvalidAnswer("agreement_summary no puede ir vacío")
+        return {"agreement": {"summary": summary}}
+    if action == "alternative":
+        if st.mode != "alternative":
+            raise InvalidAnswer("solo se propone una situación alternativa en ese modo")
+        situation = clean(text_of(a.get("alternative_situation_text")))
+        if not situation:
+            raise InvalidAnswer("alternative_situation_text no puede ir vacío")
+        return {"alternative": {"situation_text": situation}}
+    if action not in ("", "proposal") or st.mode != "proposal":
+        raise InvalidAnswer("action debe coincidir con el modo de planificación")
 
     title = clean(text_of(a.get("title")))
     situation = text_of(a.get("situation_text")).strip()

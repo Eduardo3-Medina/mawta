@@ -111,7 +111,28 @@ async def handle_create_experience_proposal(request: Request) -> Response:
     idea = body_field(raw, "idea_text", str).strip()
     context = body_field(raw, "context_text", str).strip()
     clarification = (body_field(raw, "clarification_text", str | None) or "").strip()
+    mode = body_field(raw, "mode", str | None) or "proposal"
+    current_situation = body_field(raw, "current_situation", str | None) or ""
+    revision_request = body_field(raw, "revision_request", str | None) or ""
     competency_ids = body_field(raw, "competency_ids", list[str])
+    conversation_raw = raw.get("conversation", [])
+    if mode not in {"conversation", "proposal", "alternative"}:
+        raise bad_request("mode must be conversation, proposal or alternative")
+    if not isinstance(conversation_raw, list) or len(conversation_raw) > 12:
+        raise bad_request("conversation must contain at most 12 messages")
+    conversation: list[dict[str, str]] = []
+    for turn in conversation_raw:
+        if not isinstance(turn, dict):
+            raise bad_request("invalid conversation message")
+        speaker, message = turn.get("speaker"), turn.get("text")
+        if speaker not in {"docente", "mawta"} or not isinstance(message, str):
+            raise bad_request("invalid conversation message")
+        message = message.strip()
+        if not message or len(message) > 500:
+            raise bad_request("conversation messages must be 1 to 500 characters")
+        conversation.append({"speaker": speaker, "text": message})
+    if len(current_situation) > 3000 or len(revision_request) > 500:
+        raise bad_request("situation or revision request is too long")
     if len(context) > MAX_CONTEXT_RUNES:
         raise AppError(
             400, "context_too_long", "el evento o contexto no puede pasar de 300 caracteres"
@@ -137,6 +158,17 @@ async def handle_create_experience_proposal(request: Request) -> Response:
             payload["context_text"] = context
         if clarification:
             payload["clarification_text"] = clarification
+        if mode == "conversation" and competencies:
+            raise bad_request("competencies are selected after agreeing on the learning intention")
+        if mode == "alternative" and not current_situation:
+            raise bad_request("current_situation is required for an alternative")
+        payload["mode"] = mode
+        if conversation:
+            payload["conversation"] = conversation
+        if current_situation:
+            payload["current_situation"] = current_situation
+        if revision_request:
+            payload["revision_request"] = revision_request
         if competencies:
             payload["competency_ids"] = [str(c) for c in competencies]
         gen = await start_generation(
