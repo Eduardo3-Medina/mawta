@@ -8,6 +8,8 @@ from typing import Any, cast, override
 from sqlalchemy import Executable
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from chat.tools.blocks import MAX_INLINE_ROWS
+
 # At most this many rows go to the model; the director's block always carries them all.
 MAX_MODEL_ROWS = 60
 
@@ -69,10 +71,11 @@ class Param:
 # it makes the answer clearer.
 SHOW_BLOCK = "mostrar_bloque"
 MOSTRAR_BLOQUE = Param(
-    "true to show the director this result's chart or table below your answer; false (the "
-    "default) to only read the data. Show it when it makes the answer clearer: an overview by "
-    "área or section, a long list or history, or when the director asks to see it. Leave it "
-    "false for intermediate steps and for questions answered with a figure or two.",
+    "true to show the director this result's chart, table, or full-view link below your answer; "
+    "false (the default) to only read the data. Leave it false for intermediate steps, for "
+    "questions answered with a figure or two, and for broad/large student lists (>15 rows) unless "
+    "the director explicitly asked for a chart or the full list. Show small blocks (<=15 items) "
+    "when they make the answer clearer, or when the director explicitly asks.",
     kind="boolean",
 )
 
@@ -178,11 +181,22 @@ def students_by_group(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def rows_for_model(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """The rows the model reads, capped, with how many there were."""
-    out: dict[str, Any] = {"total_filas": len(rows), "filas": rows[:MAX_MODEL_ROWS]}
+    """The rows the model reads, capped, with how many there were and visual block size."""
+    is_large = len(rows) > MAX_INLINE_ROWS
+    out: dict[str, Any] = {
+        "total_filas": len(rows),
+        "tamano_bloque": "grande" if is_large else "pequeno",
+        "filas": rows[:MAX_MODEL_ROWS],
+    }
     if len(rows) > MAX_MODEL_ROWS:
         out["aviso"] = (
-            f"Solo se muestran {MAX_MODEL_ROWS} de {len(rows)} filas al modelo; "
-            "la tabla completa se muestra al director solo si mostrar_bloque=true."
+            f"Solo se muestran {MAX_MODEL_ROWS} de {len(rows)} filas al modelo; como supera el "
+            f"límite inline ({MAX_INLINE_ROWS}), con mostrar_bloque=true el director verá un "
+            "enlace a la vista completa."
+        )
+    elif is_large:
+        out["aviso"] = (
+            f"El listado tiene {len(rows)} filas (supera el límite inline de {MAX_INLINE_ROWS}); "
+            "con mostrar_bloque=true el director verá un enlace a la vista completa."
         )
     return out
