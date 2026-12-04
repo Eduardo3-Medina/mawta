@@ -92,6 +92,14 @@ async def require_experience_access(conn: AsyncConnection, ctx: RequestCtx, exp_
     return class_id
 
 
+async def require_class_term_topic_access(
+    conn: AsyncConnection, ctx: RequestCtx, topic_id: UUID
+) -> UUID:
+    class_id = await repo.class_id_for_class_term_topic(conn, topic_id)
+    await require_class_access(conn, ctx, class_id)
+    return class_id
+
+
 async def require_evidence_access(
     conn: AsyncConnection, ctx: RequestCtx, evidence_id: UUID
 ) -> UUID:

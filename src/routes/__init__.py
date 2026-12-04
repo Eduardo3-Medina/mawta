@@ -96,6 +96,8 @@ def _teacher_routes() -> list[tuple[str, str, Handler]]:
         # Term planning (docs/api-planificacion.md): learning experiences with their criteria,
         # planned evidences and session outline.
         ("GET", "/classes/{classID}/plan", planning.handle_class_plan),
+        ("POST", "/classes/{classID}/topics", planning.handle_create_class_term_topic),
+        ("POST", "/topics/{topicID}/delete", planning.handle_delete_class_term_topic),
         ("GET", "/classes/{classID}/curriculum", planning.handle_class_curriculum),
         ("GET", "/classes/{classID}/calendar", planning.handle_class_calendar),
         ("GET", "/experiences/{experienceID}", planning.handle_get_experience),

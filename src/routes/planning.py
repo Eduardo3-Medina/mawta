@@ -82,6 +82,29 @@ async def handle_class_plan(request: Request) -> Response:
     return write_json(plan)
 
 
+async def handle_create_class_term_topic(request: Request) -> Response:
+    api, ctx = api_of(request), ctx_of(request)
+    class_id = path_uuid(request, "classID")
+    raw = await read_json(request)
+    term_id = parse_uuid(body_field(raw, "term_id", str), "invalid term_id")
+    title = body_field(raw, "title", str)
+    async with api.db.user_tx(ctx) as conn:
+        await authz.require_class_access(conn, ctx, class_id)
+        out = await repo.create_class_term_topic(conn, class_id, term_id, title)
+        await _log(conn, "class_term_topic.created", "class_term_topic", out["id"], class_id)
+    return write_json(out, 201)
+
+
+async def handle_delete_class_term_topic(request: Request) -> Response:
+    api, ctx = api_of(request), ctx_of(request)
+    topic_id = path_uuid(request, "topicID")
+    async with api.db.user_tx(ctx) as conn:
+        await authz.require_class_term_topic_access(conn, ctx, topic_id)
+        class_id = await repo.delete_class_term_topic(conn, topic_id)
+        await _log(conn, "class_term_topic.deleted", "class_term_topic", topic_id, class_id)
+    return no_content()
+
+
 async def handle_class_curriculum(request: Request) -> Response:
     """The competencies of the class's área, each with its capabilities, the standard of the
     class's cycle and the performances of the class's grade."""
@@ -133,6 +156,7 @@ async def handle_create_experience(request: Request) -> Response:
         "starts_on": body_field(raw, "starts_on", str),
         "ends_on": body_field(raw, "ends_on", str),
         "competency_ids": body_field(raw, "competency_ids", list[str]),
+        "planned_topic_id": body_field(raw, "planned_topic_id", str | None),
     }
     if body["context_text"] is not None and len(body["context_text"]) > MAX_CONTEXT_RUNES:
         raise bad_request("context_text must be at most 300 characters")
@@ -140,6 +164,11 @@ async def handle_create_experience(request: Request) -> Response:
     starts_on = parse_plan_date(body["starts_on"], "starts_on must be a YYYY-MM-DD date")
     ends_on = parse_plan_date(body["ends_on"], "ends_on must be a YYYY-MM-DD date")
     competency_ids = _uuid_list("competency_ids", body["competency_ids"])
+    planned_topic_id = (
+        parse_uuid(body["planned_topic_id"], "invalid planned_topic_id")
+        if body["planned_topic_id"] is not None
+        else None
+    )
 
     async with api.db.user_tx(ctx) as conn:
         await authz.require_class_access(conn, ctx, class_id)
@@ -154,6 +183,7 @@ async def handle_create_experience(request: Request) -> Response:
             starts_on=starts_on,
             ends_on=ends_on,
             competency_ids=competency_ids,
+            planned_topic_id=planned_topic_id,
         )
         await _log(conn, "experience.created", "learning_experience", experience_id, class_id)
         out = await repo.get_experience(conn, experience_id)

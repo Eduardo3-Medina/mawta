@@ -44,6 +44,7 @@ from mawta_schema.tables import (
     Capability,
     ClassSchedule,
     ClassSession,
+    ClassTermTopic,
     Competency,
     EvaluationCriterion,
     EvaluationCriterionCapability,
@@ -219,8 +220,43 @@ async def get_plan(conn: AsyncConnection, class_id: UUID, term: PlanTerm) -> dic
         # class day is a class slot the timeline marks, not a missing one.
         "scheduled_class_days": scheduled,
         "experiences": experiences,
+        "topics": await _plan_topics(conn, class_id, term.id),
         "competencies": competencies,
     }
+
+
+async def _plan_topics(
+    conn: AsyncConnection, class_id: UUID, term_id: UUID
+) -> list[dict[str, Any]]:
+    """Teacher-entered topics for this class and term, with their planning status."""
+    topic, experience = ClassTermTopic, LearningExperience
+    linked = (
+        select(1)
+        .where(
+            experience.planned_topic_id == topic.id,
+            experience.deleted_at.is_(None),
+        )
+        .exists()
+    )
+    rows = await fetch_all(
+        conn,
+        select(topic.id, topic.title, topic.position, linked.label("planned"))
+        .where(
+            topic.class_id == class_id,
+            topic.term_id == term_id,
+            topic.deleted_at.is_(None),
+        )
+        .order_by(topic.position, topic.created_at, topic.id),
+    )
+    return [
+        {
+            "id": row["id"],
+            "title": row["title"],
+            "position": row["position"],
+            "status": "planificada" if row["planned"] else "pendiente",
+        }
+        for row in rows
+    ]
 
 
 async def term_evidence_by_competency(

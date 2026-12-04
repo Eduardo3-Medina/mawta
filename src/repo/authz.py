@@ -19,6 +19,7 @@ from mawta_schema.tables import (
     Class,
     ClassSession,
     ClassTeacher,
+    ClassTermTopic,
     Competency,
     Course,
     EvaluationCriterion,
@@ -159,6 +160,15 @@ async def class_id_for_experience(conn: AsyncConnection, experience_id: UUID) ->
         LearningExperience.class_id,
         LearningExperience.id == experience_id,
         LearningExperience.deleted_at.is_(None),
+    )
+
+
+async def class_id_for_class_term_topic(conn: AsyncConnection, topic_id: UUID) -> UUID:
+    return await _one(
+        conn,
+        ClassTermTopic.class_id,
+        ClassTermTopic.id == topic_id,
+        ClassTermTopic.deleted_at.is_(None),
     )
 
 

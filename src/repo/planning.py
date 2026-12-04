@@ -35,6 +35,7 @@ from mawta_schema.tables import (
     Capability,
     Class,
     ClassSession,
+    ClassTermTopic,
     Competency,
     Course,
     EvaluationCriterion,
@@ -479,6 +480,7 @@ async def create_experience(
     starts_on: date,
     ends_on: date,
     competency_ids: list[UUID],
+    planned_topic_id: UUID | None = None,
 ) -> UUID:
     """Create a draft experience with its competencies. Its academic year is the term's."""
     title = title.strip()
@@ -495,6 +497,25 @@ async def create_experience(
     year_id, term_from, term_to = await _term_range(conn, term_id)
     if year_id != cc["year_id"]:
         raise AppError(404, "not_found", "no se encontró el periodo")
+    if planned_topic_id is not None:
+        topic = await fetch_one(
+            conn,
+            select(ClassTermTopic.id).where(
+                ClassTermTopic.id == planned_topic_id,
+                ClassTermTopic.class_id == class_id,
+                ClassTermTopic.term_id == term_id,
+                ClassTermTopic.deleted_at.is_(None),
+            ),
+        )
+        if topic is None:
+            raise AppError(404, "not_found", "no se encontró el tema del periodo")
+        already_planned = await _exists(
+            conn,
+            LearningExperience.planned_topic_id == planned_topic_id,
+            LearningExperience.deleted_at.is_(None),
+        )
+        if already_planned:
+            raise conflict("topic_already_planned", "ese tema ya tiene una experiencia")
     await _check_experience_dates(conn, class_id, None, term_from, term_to, starts_on, ends_on)
     await _check_competencies_in_subject(conn, cc["subject_id"], competency_ids)
 
@@ -509,6 +530,7 @@ async def create_experience(
             idea_text=idea,
             situation_text=trimmed_or_none(situation_text),
             context_text=trimmed_or_none(context_text),
+            planned_topic_id=planned_topic_id,
             starts_on=starts_on,
             ends_on=ends_on,
         )
@@ -520,6 +542,79 @@ async def create_experience(
         )
     )
     return experience_id
+
+
+async def create_class_term_topic(
+    conn: AsyncConnection, class_id: UUID, term_id: UUID, title: str
+) -> dict[str, Any]:
+    """Add a teacher-entered topic to a class term."""
+    clean_title = title.strip()
+    if not clean_title:
+        raise bad_input("missing_topic_title", "escribe el nombre del tema")
+    if len(clean_title) > 160:
+        raise bad_input("topic_title_too_long", "el tema no puede pasar de 160 caracteres")
+    cc = await load_class_context(conn, class_id)
+    year_id, _, _ = await _term_range(conn, term_id)
+    if year_id != cc["year_id"]:
+        raise AppError(404, "not_found", "no se encontró el periodo")
+    duplicate = await _exists(
+        conn,
+        ClassTermTopic.class_id == class_id,
+        ClassTermTopic.term_id == term_id,
+        func.lower(ClassTermTopic.title) == clean_title.lower(),
+        ClassTermTopic.deleted_at.is_(None),
+    )
+    if duplicate:
+        raise conflict("topic_already_exists", "ese tema ya está en la lista")
+    position = await scalar(
+        conn,
+        select(func.coalesce(func.max(ClassTermTopic.position), -1) + 1).where(
+            ClassTermTopic.class_id == class_id,
+            ClassTermTopic.term_id == term_id,
+            ClassTermTopic.deleted_at.is_(None),
+        ),
+    )
+    row = await fetch_one(
+        conn,
+        insert(ClassTermTopic)
+        .values(
+            class_id=class_id,
+            academic_year_id=year_id,
+            term_id=term_id,
+            title=clean_title,
+            position=position,
+        )
+        .returning(ClassTermTopic.id, ClassTermTopic.title, ClassTermTopic.position),
+    )
+    assert row is not None
+    return {
+        "id": row["id"],
+        "title": row["title"],
+        "position": row["position"],
+        "status": "pendiente",
+    }
+
+
+async def delete_class_term_topic(conn: AsyncConnection, topic_id: UUID) -> UUID:
+    """Remove a topic only while it has no experience attached."""
+    topic = await fetch_required(
+        conn,
+        select(ClassTermTopic.id, ClassTermTopic.class_id).where(
+            ClassTermTopic.id == topic_id,
+            ClassTermTopic.deleted_at.is_(None),
+        ),
+    )
+    in_use = await _exists(
+        conn,
+        LearningExperience.planned_topic_id == topic_id,
+        LearningExperience.deleted_at.is_(None),
+    )
+    if in_use:
+        raise conflict("topic_in_use", "no se puede quitar un tema que ya tiene una experiencia")
+    await conn.execute(
+        update(ClassTermTopic).where(ClassTermTopic.id == topic_id).values(deleted_at=func.now())
+    )
+    return topic["class_id"]
 
 
 async def update_experience(

@@ -27,6 +27,7 @@ from mawta_schema.tables.curriculum import (
 from mawta_schema.tables.enrollment import Section, SectionMembership, Student
 from mawta_schema.tables.evidence import Notification, VoiceNote, VoiceNoteRedaction
 from mawta_schema.tables.planning import (
+    ClassTermTopic,
     ExperienceCompetency,
     LearningExperience,
     PlannedEvidence,
@@ -58,6 +59,7 @@ __all__ = [
     "ClassSchedule",
     "ClassSession",
     "ClassTeacher",
+    "ClassTermTopic",
     "Competency",
     "CompetencyExemption",
     "CompetencyTermLevel",

@@ -125,6 +125,13 @@ TRIGGERS = [
     PGTrigger(
         schema="public",
         signature="set_updated_at",
+        on_entity="public.class_term_topics",
+        is_constraint=False,
+        definition="BEFORE UPDATE ON public.class_term_topics FOR EACH ROW EXECUTE FUNCTION app.set_updated_at()",
+    ),
+    PGTrigger(
+        schema="public",
+        signature="set_updated_at",
         on_entity="public.descriptive_conclusions",
         is_constraint=False,
         definition="BEFORE UPDATE ON public.descriptive_conclusions FOR EACH ROW EXECUTE FUNCTION app.set_updated_at()",

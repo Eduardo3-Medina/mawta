@@ -10,6 +10,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKeyConstraint,
     Index,
+    Integer,
     Numeric,
     PrimaryKeyConstraint,
     Text,
@@ -28,6 +29,11 @@ class LearningExperience(Base):
         PrimaryKeyConstraint("id", name="learning_experiences_pkey"),
         UniqueConstraint("class_id", "id", name="learning_experiences_class_key"),
         UniqueConstraint("academic_year_id", "id", name="learning_experiences_year_key"),
+        ForeignKeyConstraint(
+            ["class_id", "term_id", "planned_topic_id"],
+            ["class_term_topics.class_id", "class_term_topics.term_id", "class_term_topics.id"],
+            name="learning_experiences_planned_topic_fk",
+        ),
         ExcludeConstraint(
             ("class_id", "="),
             (text("daterange(starts_on, ends_on, '[]'::text)"), "&&"),
@@ -60,6 +66,12 @@ class LearningExperience(Base):
             "learning_experiences_term_idx",
             "term_id",
             postgresql_where=text("(deleted_at IS NULL)"),
+        ),
+        Index(
+            "learning_experiences_planned_topic_idx",
+            "planned_topic_id",
+            unique=True,
+            postgresql_where=text("(planned_topic_id IS NOT NULL AND deleted_at IS NULL)"),
         ),
         {
             "comment": "Una experiencia de aprendizaje: la unidad con la que un docente planifica un periodo para una class. Nace de la idea del docente (idea_text), se concreta en una situación (situation_text) y trabaja una o más competencias del área de la class (experience_competencies). Vive dentro de un term y sus fechas no pueden solaparse con las de otra experiencia de la misma class."
@@ -110,6 +122,49 @@ class LearningExperience(Base):
         Text,
         comment="Evento o contexto que escribe el docente. Única fuente permitida de un evento en lo que genera el agente; nulo = ningún evento.",
     )
+    planned_topic_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        comment="Tema del trimestre elegido como punto de partida; null para experiencias antiguas o manuales.",
+    )
+
+
+class ClassTermTopic(Base):
+    """Topics the teacher plans to address in one class and term."""
+
+    __tablename__ = "class_term_topics"
+    __table_args__ = (
+        PrimaryKeyConstraint("id", name="class_term_topics_pkey"),
+        UniqueConstraint("class_id", "term_id", "id", name="class_term_topics_class_term_key"),
+        ForeignKeyConstraint(["class_id"], ["classes.id"], name="class_term_topics_class_fk"),
+        ForeignKeyConstraint(
+            ["academic_year_id", "term_id"],
+            ["terms.academic_year_id", "terms.id"],
+            name="class_term_topics_term_fk",
+        ),
+        CheckConstraint(
+            "char_length(btrim(title)) between 1 and 160", name="class_term_topics_title_check"
+        ),
+        Index("class_term_topics_class_term_idx", "class_id", "term_id", "position"),
+        {
+            "comment": "Temas acordados por el docente para trabajar en una clase durante un periodo. No forman parte del currículo oficial; orientan la planificación contextualizada."
+        },
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), server_default=text("gen_random_uuid()")
+    )
+    class_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    academic_year_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    term_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    title: Mapped[str] = mapped_column(Text)
+    position: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class ExperienceCompetency(Base):
