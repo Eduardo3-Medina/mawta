@@ -89,6 +89,10 @@ class Settings(BaseSettings):
     planning_agent_reasoning_effort: str = ""
     redaction_agent_reasoning_effort: str = ""
     conclusions_agent_reasoning_effort: str = ""
+    # OpenRouter only: the precisions every agent's model may be served at, comma separated
+    # ("fp8", "fp8,bf16"), cheapest provider first. Empty = any provider OpenRouter picks, so a
+    # local model or a ":free" one served only at other precisions keeps working.
+    agent_quantizations: Annotated[list[str], NoDecode] = []
     # One model call (AGENT_TIMEOUT) and a whole generation, repair round included
     # (AGENT_DEADLINE). A slow local model needs both raised.
     agent_timeout: Duration = 90.0
@@ -154,7 +158,7 @@ class Settings(BaseSettings):
     langfuse_public_key: SecretStr = SecretStr("")
     langfuse_secret_key: SecretStr = SecretStr("")
 
-    @field_validator("cors_origins", "chat_quantizations", mode="before")
+    @field_validator("cors_origins", "chat_quantizations", "agent_quantizations", mode="before")
     @classmethod
     def _split_csv(cls, value: Any) -> Any:
         if isinstance(value, str):
@@ -180,7 +184,7 @@ class Settings(BaseSettings):
         # An env file cannot hold a newline: "\n" written in it means one.
         return value.replace("\\n", "\n")
 
-    @field_validator("chat_quantizations")
+    @field_validator("chat_quantizations", "agent_quantizations")
     @classmethod
     def _quantizations(cls, value: list[str]) -> list[str]:
         unknown = [q for q in value if q not in QUANTIZATIONS]

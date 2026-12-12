@@ -437,6 +437,41 @@ def test_settings_validate_agent_models():
         Settings(database_url="postgres://x", conclusions_agent_model="gemma4")
 
 
+def test_agent_quantizations_are_a_comma_list_of_known_precisions(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    from pydantic import ValidationError
+
+    from settings import Settings
+
+    base: dict[str, Any] = {"_env_file": None, "database_url": "postgres://x"}
+    monkeypatch.delenv("AGENT_QUANTIZATIONS", raising=False)
+    assert Settings(**base).agent_quantizations == []
+    monkeypatch.setenv("AGENT_QUANTIZATIONS", "fp8, bf16")
+    assert Settings(**base).agent_quantizations == ["fp8", "bf16"]
+    monkeypatch.setenv("AGENT_QUANTIZATIONS", "fp9")
+    with pytest.raises(ValidationError, match="unknown"):
+        Settings(**base)
+
+
+@pytest.mark.parametrize(("quantizations", "sent"), [(["fp8"], ("fp8",)), ([], ())])
+def test_agent_model_passes_the_agent_quantizations(
+    quantizations: list[str], sent: tuple[str, ...]
+):
+    from settings import Settings
+    from worker.registry import agent_model
+
+    cfg = Settings(
+        _env_file=None,  # pyright: ignore[reportCallIssue]
+        database_url="postgres://x",
+        openrouter_api_key="k",  # pyright: ignore[reportArgumentType]
+        planning_agent_model="openrouter:qwen/qwen3-8b",
+        agent_quantizations=quantizations,
+    )
+    model = agent_model(cfg, "planning")
+    assert model._quantizations == sent  # pyright: ignore[reportPrivateUsage]
+
+
 class _CapturingCompletions:
     """Stands in for client.chat.completions and keeps the last request."""
 
