@@ -277,8 +277,9 @@ def build_graph(
         # Sanitized with the question, so an unanswered question of a failed turn is dropped.
         history = sanitize_messages(state["messages"])[:-1]
         recent = recent_turns(history)
-        # Any closing question (a clarification or an offer) vetoes the out-of-scope shortcut;
-        # only a real clarification carries the earlier turn's tools over.
+        # Any closing question (a clarification or an offer) vetoes the out-of-scope shortcut,
+        # and so does a closing («no, gracias») after any earlier turn; only a real
+        # clarification carries the earlier turn's tools over.
         last_asked = last_assistant_asked(history)
         clarified = last_turn_clarified(history)
         started = time.monotonic()
@@ -299,7 +300,7 @@ def build_graph(
                 decision.fallback is None
                 and decision.routes == ("out_of_scope",)
                 and not last_asked
-                and may_short_circuit(question)
+                and may_short_circuit(question, has_history=bool(history))
             )
             if short_circuit:
                 tool_names: list[str] | None = [n for n in REGISTRY if n in BASE_TOOLS]

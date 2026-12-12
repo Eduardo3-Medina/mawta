@@ -96,6 +96,7 @@ def test_the_prompt_answers_direct_first_and_keeps_its_hard_rules():
         "official result is decided when the school year closes",
         "call the tool again instead of answering from an earlier result",
         "pendiente_barrido=true",
+        "is never out of scope: reply politely in one short sentence, without calling any tool",
         "never claim hundreds of rows are printed inline",
     ):
         assert rule in prompt, rule

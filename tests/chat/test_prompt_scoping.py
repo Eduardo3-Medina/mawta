@@ -62,6 +62,7 @@ HARD_RULES = (
     "Call fuera_de_alcance, and nothing else",
     "ask one short question before calling a tool",
     "is answered from them, without calling the tool again",
+    "is never out of scope: reply politely in one short sentence",
 )
 VOICE_RULES = (
     "call the tool again instead of answering from an earlier result",
