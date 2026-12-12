@@ -63,10 +63,12 @@ HARD_RULES = (
     "ask one short question before calling a tool",
     "is answered from them, without calling the tool again",
     "is never out of scope: reply politely in one short sentence",
+    "never the keys of a tool's result",
 )
 VOICE_RULES = (
     "call the tool again instead of answering from an earlier result",
-    "pendiente_barrido=true",
+    "never write a field name of the tool's result",
+    "in at most about 120 words",
 )
 
 
