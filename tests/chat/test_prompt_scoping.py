@@ -62,6 +62,8 @@ HARD_RULES = (
     "Call fuera_de_alcance, and nothing else",
     "ask one short question before calling a tool",
     "is answered from them, without calling the tool again",
+    "Suggestions or priorities that are not a draft: at most about 140 words",
+    "at most about 180 words, or about 130 when the director asks for a brief one",
     "is never out of scope: reply politely in one short sentence",
     "never the keys of a tool's result",
 )

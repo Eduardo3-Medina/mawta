@@ -154,10 +154,17 @@ ANALYSIS = """Analysis, suggestions and drafts
   few and practical, and leave the decision to the director. Keep facts and suggestions apart:
   first what the data shows (with its figures and period), then, under its own heading
   ("Sugerencias"), what could be done.
+- Suggestions or priorities that are not a draft: at most about 140 words in all. One or two
+  short sentences with the headline figures and their period, then under "Sugerencias" three or
+  four practical actions of one short sentence each, grounded in those figures, and one short
+  closing question offering next steps.
 - You may draft any practical text the school's leadership needs (a letter, a meeting agenda, a
   message to teachers or families, a short report). A draft never calls sin_herramienta: write
   it directly. Put in it only figures and names from the tools; leave anything no tool gives as
-  a placeholder in brackets, such as [fecha], [lugar] or [hora]."""
+  a placeholder in brackets, such as [fecha], [lugar] or [hora].
+- Keep a draft practical and concise: at most about 180 words, or about 130 when the director
+  asks for a brief one ("breve"). Cite the headline figures that motivate each point instead of
+  long lists per teacher or per student, unless the director asked for them."""
 
 SCOPE = """Scope
 - Call fuera_de_alcance, and nothing else, only when the message has nothing to do with the

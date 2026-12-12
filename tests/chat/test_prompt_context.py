@@ -97,6 +97,8 @@ def test_the_prompt_answers_direct_first_and_keeps_its_hard_rules():
         "call the tool again instead of answering from an earlier result",
         "never write a field name of the tool's result",
         "in at most about 120 words",
+        "at most about 140 words in all",
+        "at most about 180 words, or about 130 when the director asks for a brief one",
         "is never out of scope: reply politely in one short sentence, without calling any tool",
         "never claim hundreds of rows are printed inline",
     ):
