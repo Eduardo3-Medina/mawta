@@ -641,6 +641,22 @@ def test_a_section_sent_inside_grado_is_the_section_the_tools_read():
     # A wrong section inside grado is still wrong, and so is a grade with no section.
     for grado in ("1ro A de secundaria", "1C", "Primero de Secundaria", "1ro y 2do"):
         assert not check(case, Answer("…", [call(grado=grado)]), "argumentos_esperados").passed
+    # A seccion that is only the letter goes with the grade sent in grado.
+    letter = Answer("…", [call(grado="1ro de secundaria", seccion="B")])
+    assert check(case, letter, "argumentos_esperados").passed
+    third = Case(
+        "y", "¿De qué alumnos de 3.° A dicen que se distraen?", "base", tools=("alumnos_con_c",),
+        args={"seccion": ("3", "tercer")},
+    )  # fmt: skip
+    for grado in ("tercero de secundaria", "3ro de secundaria"):
+        assert check(
+            third, Answer("…", [call(grado=grado, seccion="A")]), "argumentos_esperados"
+        ).passed
+    assert not check(
+        third,
+        Answer("…", [call(grado="segundo de secundaria", seccion="A")]),
+        "argumentos_esperados",
+    ).passed
     # A seccion that was sent is the one judged, whatever grado says.
     wrong = Answer("…", [call(grado="1B de secundaria", seccion="1A")])
     assert not check(case, wrong, "argumentos_esperados").passed
