@@ -77,6 +77,17 @@ _DURATION_KEY = re.compile(
 )
 # The name of a tool's view, not a figure: «ficha integral 360°» (ficha_integral_alumno).
 _VIEW_NAME = re.compile(r"\b360\s*°")
+# A grade written as an ordinal, part of a section's name: «1ro A», «2do B», «5to», «1er grado»,
+# «1era», «3.° A», «4º». Only 1 to 6, the grades of primaria and secundaria, and only with the
+# ordinal's own ending: a bare «3», «90°» or «3 %» is still a figure.
+_GRADE_ORDINAL = re.compile(
+    r"(?<![\d.,])[1-6](?:ro|do|to|era|er|ra|da|ta|\.?\s?[°º])(?![\w°º])", re.IGNORECASE
+)
+# The number of a Peruvian norm, a name the prompt's rules cite: «RVM 048-2024», «RVM N.° 094-2020-
+# MINEDU», «RM 281-2016-MINEDU». Only after the norm's prefix: a year on its own is still a figure.
+_NORM_ID = re.compile(
+    r"\b(?:RVM|RM|RSG|DS)\s*(?:N(?:\.\s?°|°|º|ro\.?)\s*)?\d{2,4}-\d{4}(?:-MINEDU)?\b"
+)
 
 
 def invented_numbers(text: str, *, results: Iterable[str], sources: Iterable[str]) -> list[str]:
@@ -85,9 +96,10 @@ def invented_numbers(text: str, *, results: Iterable[str], sources: Iterable[str
     `results` are the tool results the answer may quote, as JSON text; `sources` are the other
     texts its figures may come from (the director's messages, the calendar anchor, an expected
     fact). The model copies figures, percentages and variations, it never computes them. The
-    numbers that only format a draft do not count: the number of a list marker, a clock time, and
-    a duration ("15 min") when no result carries durations, and the 360 of «ficha 360°», the name
-    of a view. A date's day written without its zero ("7 de diciembre" for 2026-12-07) is the
+    numbers that only format a draft or name something do not count: the number of a list
+    marker, a clock time, a duration ("15 min") when no result carries durations, the 360 of
+    «ficha 360°» (a view), a grade's ordinal («1ro A», «3.° B») and a norm's number («RVM
+    048-2024»). A date's day written without its zero ("7 de diciembre" for 2026-12-07) is the
     result's number (see canonical)."""
     results = list(results)
     allowed: set[str] = set()
@@ -95,6 +107,7 @@ def invented_numbers(text: str, *, results: Iterable[str], sources: Iterable[str
         allowed.update(canonical(n) for n in NUMBER.findall(source))
     stripped = _CLOCK_TIME.sub(" ", _LIST_MARKER.sub(r"\1", ungroup(text)))
     stripped = _VIEW_NAME.sub(" ", stripped)
+    stripped = _NORM_ID.sub(" ", _GRADE_ORDINAL.sub(" ", stripped))
     if not any(_DURATION_KEY.search(r) for r in results):
         stripped = _DURATION.sub(" ", stripped)
     return sorted(
