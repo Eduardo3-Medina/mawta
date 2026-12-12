@@ -59,9 +59,16 @@ def test_grade_ordinals_and_norm_numbers_are_names_not_figures():
     # A clarification with no tool data: the example sections are names.
     asked = "¿De qué sección? Por ejemplo, 1ro A de secundaria o 2do B de primaria."
     assert _invented(asked, {}) == []
-    for name in ("5to", "1er grado", "1era sección", "3.° A", "3.º A", "4° B", "6º", "2DO C"):
+    for name in (
+        "5to", "1er grado", "1era sección", "3.° A", "3.º A", "4° B", "6º", "2DO C",
+        "3.ª A", "1ª", "2.ª B",
+    ):  # fmt: skip
         assert _invented(f"En {name} no hay datos.", {}) == [], name
-    for norm in ("RVM 048-2024", "RVM N.° 094-2020-MINEDU", "RM 281-2016-MINEDU", "DS Nº 011-2012"):
+    for norm in (
+        "RVM 048-2024", "RVM N.° 094-2020-MINEDU", "RM 281-2016-MINEDU", "DS Nº 011-2012",
+        "RVM N.º 094-2020-MINEDU", "R.V.M. N.° 048-2024", "R.M. N.º 281-2016-MINEDU",
+        "R.S.G. 123-2019", "D.S. N.° 011-2012",
+    ):  # fmt: skip
         assert _invented(f"Según la {norm}, la escala es AD, A, B y C.", {}) == [], norm
 
 
@@ -76,6 +83,10 @@ def test_figures_next_to_grades_and_norms_are_still_checked():
     # Out of the grades' range, without an ordinal ending, or a degree: still figures.
     assert _invented("7mo grado, 3 secciones y un giro de 90°.", {}) == ["3", "7", "90"]
     assert _invented("El 3ro tiene 30 % de C.", {}) == ["30"]
+    assert _invented("En 2024 hubo 7ª reunión y 9.ª visita.", {}) == ["7", "9", "2024"]
+    # A dotted acronym names a norm only with its number: the year after it is still a figure.
+    assert _invented("Según la R.V.M., en 2024 subió.", {}) == ["2024"]
+    assert _invented("La R.V.M. N.º 048-2024 rige desde 2025.", {}) == ["2025"]
 
 
 def test_durations_count_only_when_a_result_carries_durations():
