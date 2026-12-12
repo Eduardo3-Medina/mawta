@@ -275,9 +275,26 @@ def test_mounted_tools_follows_the_routes_and_falls_back_to_every_tool():
         None,
         "out_of_scope_vetoed",
     )
-    assert mounted_tools(routes("follow_up"), [], False) == (None, "base_only")
-    draft, why = mounted_tools(routes("draft_or_advice"), [], False)
-    assert why is None and draft == [n for n in REGISTRY if n in BASE_TOOLS]
+    assert mounted_tools(routes("follow_up"), [], False) == (None, "no_domain_route")
+
+
+def test_a_draft_or_advice_with_no_data_route_gets_every_tool():
+    """In production the router often named draft_or_advice alone for «priorities with the
+    results» or «an agenda with the participation data»: with the base tools only, the agent had
+    no data, or widened through sin_herramienta at the cost of two more calls."""
+    assert mounted_tools(routes("draft_or_advice"), [], False) == (None, "no_domain_route")
+    scoped, why = mounted_tools(routes("draft_or_advice", "niveles_de_logro"), [], False)
+    assert why is None and scoped == [
+        n for n in REGISTRY if n in {*BASE_TOOLS, *DOMAIN_ROUTES["niveles_de_logro"]}
+    ]
+    # Missing data keeps the base tools alone, so sin_herramienta is what the agent can call.
+    base, why = mounted_tools(routes("missing_data"), [], False)
+    assert why is None and base == [n for n in REGISTRY if n in BASE_TOOLS]
+    # A follow-up carries the earlier turn's routes; with no earlier data, every tool.
+    assert mounted_tools(routes("follow_up"), [], False) == (None, "no_domain_route")
+    carried, why = mounted_tools(routes("follow_up"), ["resumen_de_niveles"], False)
+    assert why is None and carried is not None
+    assert set(DOMAIN_ROUTES["niveles_de_logro"]) <= set(carried)
 
 
 def test_a_follow_up_or_an_answer_to_a_question_adds_the_earlier_routes():

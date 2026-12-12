@@ -88,9 +88,12 @@ most answers («¿Quieres ver los alumnos con C?») is no clarification: a new t
 only its own routes. Every tool and the full
 prompt, the same text as without a router, are mounted when the router fails (an error, an
 answer outside its schema, or `CHAT_ROUTER_TIMEOUT`: it fails open, with no retry, and logs a
-warning), when it picks more than two domain routes, when it picks only control routes that need
-data (no domain route and no `draft_or_advice` or `missing_data`), and when it says
-`out_of_scope` but the shortcut is vetoed.
+warning), when it picks more than two domain routes, when it picks no domain route and the
+question is not `missing_data` (`no_domain_route`: a lone `follow_up` with no earlier data, or a
+lone `draft_or_advice`, since a draft or advice «with the results» needs their tools even when
+the router names none; in production the router often did), and when it says `out_of_scope` but
+the shortcut is vetoed. Only `missing_data` keeps the base tools alone, so `sin_herramienta` is
+recorded.
 
 The shortcut: a lone `out_of_scope`, on a message with no word of school life (`SCHOOL_WORDS`:
 alumno, docente, sección, grado, carta, reunión, padres, the áreas…, or a section such as «1B»)
