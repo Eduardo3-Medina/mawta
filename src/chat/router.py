@@ -586,7 +586,9 @@ def mounted_tools(
     """The tools to mount for a decision, in the registry's order, or None (every tool) with
     the reason: the router failed (fallback), it named out_of_scope without the shortcut
     (out_of_scope_vetoed), more than two domain routes (too_many_routes), or nothing beyond the
-    base tools for a question that is no draft and no missing data (base_only). A follow-up, or
+    base tools for a question that is not missing data (no_domain_route). A draft or a piece of
+    advice with no domain route gets every tool too: «priorities with the last term's results»
+    needs the levels even when the router names only draft_or_advice. A follow-up, or
     the answer to a real clarification (last_turn_clarified), adds the routes of the tools the
     earlier turn used; a closing offer of next steps does not."""
     if decision.fallback is not None:
@@ -603,8 +605,8 @@ def mounted_tools(
     if "follow_up" in routes or clarified:
         for route in routes_of(previous):
             chosen.update(DOMAIN_ROUTES[route])
-    if chosen == set(BASE_TOOLS) and not routes & {"draft_or_advice", "missing_data"}:
-        return None, "base_only"
+    if chosen == set(BASE_TOOLS) and "missing_data" not in routes:
+        return None, "no_domain_route"
     return [name for name in REGISTRY if name in chosen], None
 
 

@@ -55,6 +55,29 @@ def test_list_markers_clock_times_and_view_names_are_formatting():
     assert _invented("1. Hay 47 alumnos con C", {}) == ["47"]
 
 
+def test_grade_ordinals_and_norm_numbers_are_names_not_figures():
+    # A clarification with no tool data: the example sections are names.
+    asked = "¿De qué sección? Por ejemplo, 1ro A de secundaria o 2do B de primaria."
+    assert _invented(asked, {}) == []
+    for name in ("5to", "1er grado", "1era sección", "3.° A", "3.º A", "4° B", "6º", "2DO C"):
+        assert _invented(f"En {name} no hay datos.", {}) == [], name
+    for norm in ("RVM 048-2024", "RVM N.° 094-2020-MINEDU", "RM 281-2016-MINEDU", "DS Nº 011-2012"):
+        assert _invented(f"Según la {norm}, la escala es AD, A, B y C.", {}) == [], norm
+
+
+def test_figures_next_to_grades_and_norms_are_still_checked():
+    assert _invented("En 1ro A hay 12 alumnos con C.", {}) == ["12"]
+    assert _invented("El logro subió a 85 %.", {}) == ["85"]
+    assert _invented("En 2024 subió a 85.", {}) == ["85", "2024"]
+    assert _invented("Según la RVM 048-2024, en 2025 hubo 14.5 de promedio.", {}) == [
+        "14.5",
+        "2025",
+    ]
+    # Out of the grades' range, without an ordinal ending, or a degree: still figures.
+    assert _invented("7mo grado, 3 secciones y un giro de 90°.", {}) == ["3", "7", "90"]
+    assert _invented("El 3ro tiene 30 % de C.", {}) == ["30"]
+
+
 def test_durations_count_only_when_a_result_carries_durations():
     assert _invented("Una reunión de 20 minutos y 1 h de taller.", {}) == []
     notes = {"duracion_total_min": 2733.6}

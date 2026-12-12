@@ -915,6 +915,9 @@ def test_a_section_with_its_stage_is_found_when_both_stages_have_it():
 
     assert sec["name"] == "1ro B de secundaria"
     assert prim["name"] == "1ro B de primaria"
+    # The grade as an ordinal word or with the degree sign is the same section.
+    for text in ("primero B de secundaria", "primer B de secundaria", "1.° B de secundaria"):
+        assert resolve_section(BOTH_STAGES, text)["name"] == "1ro B de secundaria", text
 
 
 def test_a_section_without_its_stage_asks_which_when_both_stages_have_it():

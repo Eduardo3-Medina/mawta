@@ -204,7 +204,8 @@ def _expected_args(case: Case, answer: Answer) -> CheckResult:
     arguments. A first call the tool answered with a clarification ("1" is primaria or
     secundaria) and a second, corrected call is a right answer. A section sent inside grado
     with no seccion ("1B de secundaria") is the section, as resolve_scope reads it: the
-    expected seccion is looked for in the grado."""
+    expected seccion is looked for in the grado. So is a seccion that is only the letter, with
+    its grade in grado (grado="tercero de secundaria", seccion="A"): the section is both."""
     if not case.args:
         return CheckResult("argumentos_esperados", True, "no se esperan argumentos")
     call = next((c for c in reversed(answer.tool_calls) if c.name in case.tools), None)
@@ -218,6 +219,8 @@ def _expected_args(case: Case, answer: Answer) -> CheckResult:
         value = call.input.get(name)
         if name == "seccion" and not value and names_a_section(grado):
             value = grado
+        elif name == "seccion" and grado and re.fullmatch(r"[a-z]", normalize(str(value or ""))):
+            value = f"{grado} {value}"
         given = normalize(str(value or ""))
         if not any(normalize(option) in given for option in options):
             missing.append(f"{name}={given!r} (esperado {'/'.join(options)})")

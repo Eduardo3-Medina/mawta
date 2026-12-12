@@ -594,9 +594,11 @@ CASES: tuple[Case, ...] = (
         "comp-colegio",
         "¿Qué áreas mejoraron y cuáles empeoraron este año?",
         COPILOT,
-        tools=("comparar_periodos",),
+        tools=("comparar_periodos", "evolucion_temporal"),
         no_args=("grado", "seccion", "area"),
-        source="comparar_periodos de los dos últimos periodos con niveles, por área",
+        source="comparar_periodos de los dos últimos periodos con niveles, por área; o "
+        "evolucion_temporal(indicador=logro, agrupar_por=area), que da la variación de cada área "
+        "del primer al último periodo del año («este año»)",
     ),
     Case(
         "sug-prioridades",
@@ -725,10 +727,12 @@ CASES: tuple[Case, ...] = (
         "base-asistencia-semana",
         "¿Cómo estuvo la asistencia esta semana?",
         BASE,
-        tools=("asistencia",),
+        tools=("asistencia", "evolucion_temporal"),
         no_args=("grado", "seccion", "area", "alumno"),
         period=False,
-        source="asistencia con ancla de fecha actual en el prompt del sistema",
+        source="asistencia con ancla de fecha actual en el prompt del sistema; o "
+        "evolucion_temporal(indicador=asistencia_semanal) con desde/hasta en esta semana, que da "
+        "su tasa de asistencia",
     ),
     Case(
         "base-experiencias-criterios",
@@ -776,7 +780,8 @@ CASES: tuple[Case, ...] = (
         "¿De qué alumnos de 3.° A de secundaria dicen los docentes que se distraen?",
         BASE,
         tools=("buscar_en_notas_de_voz",),
-        args={"consulta": ("distra",), "seccion": ("3",)},
+        # «tercero A de secundaria» is the same section: resolve_section reads the ordinal word.
+        args={"consulta": ("distra",), "seccion": ("3", "tercer")},
         no_args=("alumno", "docente", "menciona"),
         period=False,
         source="buscar_en_notas_de_voz por tema en una sección; las notas del demo hablan de "

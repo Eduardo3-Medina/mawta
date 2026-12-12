@@ -127,6 +127,32 @@ async def test_more_than_two_domain_routes_mount_every_tool_and_the_full_prompt(
     assert tracer.questions[0].routers[0]["result"]["full_set"] == "too_many_routes"
 
 
+async def test_a_draft_or_advice_with_no_data_route_mounts_every_tool_and_the_full_prompt(
+    chat_client_for: Any, session: Session, fake_llm: FakeLLM
+):
+    """Advice «with the results» needs the levels even when the router names only
+    draft_or_advice: the agent gets every tool at once, with no widening round trip."""
+    router = FakeRouter()
+    tracer = RecordingTracer()
+    client = await routed_client(chat_client_for, fake_llm, router, tracer)
+    me = await session(ANA)
+    thread = await new_thread(client, me)
+    router.script(decision("draft_or_advice", mode="draft", suggestions=True))
+    fake_llm.script(
+        tool_turn(name="resumen_de_niveles"),
+        text_turn("Prioriza las áreas con más niveles en C."),
+    )
+
+    events = await ask(client, me, thread, "¿Qué me sugieres priorizar con los resultados?")
+
+    assert answer_of(events) == "Prioriza las áreas con más niveles en C."
+    assert fake_llm.tools == [EVERY_TOOL] * 2
+    assert fake_llm.systems == [tracer.questions[0].system] * 2
+    route = tracer.questions[0].routers[0]["result"]
+    assert route["full_set"] == "no_domain_route" and route["tools"] is None
+    assert route["widened"] is False
+
+
 async def test_a_follow_up_adds_the_routes_of_the_earlier_tools(
     chat_client_for: Any, session: Session, fake_llm: FakeLLM
 ):
