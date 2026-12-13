@@ -216,19 +216,36 @@ def numbered_people(text: str) -> bool:
 # --- visual blocks -------------------------------------------------------------------------
 
 # Explicit visual or full-list requests in the director's own question (normalized text).
+# Ambiguous words ("líneas", "cuadro", "barras", "dona", "torta") require visual framing so
+# phrases like "resúmelo en dos líneas" or "¿qué línea de acción sugieres?" do not rescue a block.
 _VISUAL_REQUEST = re.compile(
-    r"\b(?:grafic\w*|visualiz\w*|diagrama\w*|barras?|lineas?|torta|pastel|dona|tabla\w*|cuadro\w*)\b"
+    r"\b(?:"
+    r"grafic\w*|visualiz\w*|diagrama\w*|tabla\w*"
+    r"|(?:grafico|diagrama)\s+de\s+(?:barras?|lineas?|torta|pastel|dona)"
+    r"|en\s+(?:barras?|dona|torta|pastel)"
+    r"|cuadro\s+(?:comparativo|resumen|de\s+niveles|de\s+avance|estadistico)"
+    r")\b"
 )
 _FULL_LIST_REQUEST = re.compile(
     r"\b(?:lista\s+completa|listado\s+completo|detalle\s+completo|ver\s+todos|"
     r"todos\s+los\s+(?:alumnos|estudiantes|docentes|casos)|ver\s+el\s+detalle|enlace)\b"
 )
 
-# Framing that turns a mention of a chart/table/link into an offer, capability statement or
-# negation rather than a promise that a block is already rendered below.
+# Framing that turns a mention of a chart/table/link into an offer, clarification prompt,
+# capability statement or negation rather than a promise that a block is already rendered below.
 _NON_PROMISE_PREFIX = re.compile(
-    r"\b(?:puedo|podria|podemos|quieres|deseas|prefieres|gustaria|si\s+quieres|si\s+deseas|"
-    r"no\s+(?:hay|se\s+muestra|muestro|tiene|puedo|genero|se\s+genero)|sin\s+(?:grafico|tabla|enlace))\b"
+    r"\b(?:puedo|podria|podemos|quieres|deseas|prefieres|gustaria|"
+    r"si\s+(?:quieres|deseas|me\s+(?:dices|indicas|confirmas|precisas))|"
+    r"dime|indicame|confirmame|elige|especifica|"
+    r"no\s+(?:hay|se\s+muestra|muestro|tiene|puedo|genero|se\s+genero)|"
+    r"sin\s+(?:grafico|tabla|enlace))\b"
+)
+
+# Dotted abbreviations ("I.E.", "R.V.M.", "N.°", "p. ej.", "Sr.", "Prof.") that must not split a
+# sentence into two fragments and detach a conditional prefix from the rest of its clause.
+_ABBREV_DOT = re.compile(
+    r"\b(?:p\.\s*ej\.|(?:[A-Za-z]\.){2,}|(?:Sr|Sra|Dr|Dra|Prof|Lic|Mg|Ej|etc|N)\.(?=\s|[°º]))",
+    re.IGNORECASE,
 )
 
 _BLOCK_NOUN = (
@@ -266,12 +283,18 @@ def director_requested_full_list(question: str) -> bool:
     return _FULL_LIST_REQUEST.search(normalize(question)) is not None
 
 
+def _split_sentences(text: str) -> list[str]:
+    """Split text into sentences without breaking on dotted abbreviations like I.E. or R.V.M."""
+    masked = _ABBREV_DOT.sub(lambda m: m.group(0).replace(".", "\u0000"), text.strip())
+    return [part.replace("\u0000", ".").strip() for part in re.split(r"(?<=[.!?])\s+|\n+", masked)]
+
+
 def promises_visual_block(text: str) -> str | None:
     """The first affirmative phrase claiming a chart, table, matrix or link is shown below, or
-    None. Interrogative sentences and offers ("¿Quieres que muestre un gráfico?", "Puedo generar
-    gráficos…", "Si quieres te muestro…") are not promises."""
-    for raw_sentence in re.split(r"(?<=[.!?])\s+|\n+", text.strip()):
-        sentence = raw_sentence.strip()
+    None. Interrogative sentences, clarifications ("Dime el grado y te muestro el gráfico") and
+    offers ("¿Quieres que muestre un gráfico?", "Puedo generar gráficos…", "Si quieres…") are
+    not promises."""
+    for sentence in _split_sentences(text):
         if not sentence or sentence.endswith("?") or sentence.startswith("¿"):
             continue
         norm = normalize(sentence)

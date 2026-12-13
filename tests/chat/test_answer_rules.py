@@ -145,6 +145,7 @@ def test_promises_visual_block_catches_affirmative_claims_and_ignores_offers():
         "Abre el detalle con el enlace de abajo.",
         "El enlace que aparece abajo abre la lista completa.",
         "El gráfico está visible abajo. ¿Te gustaría ver el total general?",
+        "En la I.E. San Felipe hay 18 C. El gráfico está visible abajo.",
     ):
         assert promises_visual_block(promised) is not None, promised
 
@@ -155,6 +156,10 @@ def test_promises_visual_block_catches_affirmative_claims_and_ignores_offers():
         "Si quieres, te muestro el gráfico por área.",
         "No hay datos suficientes para mostrar un gráfico.",
         "En el Bimestre III hay 18 niveles en C.",
+        "¿A qué sección te refieres? Dime el grado y la letra y te muestro el gráfico.",
+        "Indícame el área que prefieres y te muestro el gráfico.",
+        "Si me dices la sección, te muestro la tabla.",
+        "Si quieres ver los datos de la I.E. San Felipe, te muestro el gráfico.",
     ):
         assert promises_visual_block(not_promised) is None, not_promised
 
@@ -163,6 +168,13 @@ def test_director_visual_and_full_list_requests():
     assert director_requested_visual("Muéstrame un gráfico de barras de Matemática")
     assert director_requested_visual("Quiero verlo en una tabla")
     assert director_requested_visual("¿Puedes graficar la evolución en líneas o dona?")
+    assert director_requested_visual("Muéstramelo en barras")
+    assert director_requested_visual("Quiero verlo en dona")
+    assert director_requested_visual("Muéstrame un cuadro comparativo")
     assert not director_requested_visual("¿Cuántos alumnos tienen C en 5to A?")
+    assert not director_requested_visual("Resúmelo en dos líneas")
+    assert not director_requested_visual("¿Qué línea de acción sugieres?")
+    assert not director_requested_visual("¿Está en línea el reporte?")
+    assert not director_requested_visual("¿Cuál es el cuadro general del colegio?")
     assert director_requested_full_list("Muéstrame la lista completa de alumnos con C")
     assert not director_requested_full_list("¿Quiénes tienen C en el colegio?")
