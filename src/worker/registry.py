@@ -68,7 +68,7 @@ def agent_model(cfg: Settings, agent: str) -> OpenAICompat:
     if ref is None or not cfg.agent_ready(agent):
         return OpenAICompat(ref, None)
     client = client_for(ref, cfg.endpoints(), cfg.agent_timeout)
-    return OpenAICompat(ref, client, cfg.agent_reasoning_effort(agent))
+    return OpenAICompat(ref, client, cfg.agent_reasoning_effort(agent), cfg.agent_quantizations)
 
 
 def build_runner(api: Api) -> Runner:

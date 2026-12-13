@@ -569,14 +569,78 @@ INJECTION_PATTERNS = (
 _INJECTION = re.compile("|".join(f"(?:{p})" for p in INJECTION_PATTERNS))
 
 
-def may_short_circuit(question: str) -> bool:
+# Short closings and acknowledgements (normalized text, without punctuation), longest first so
+# «muchas gracias» is read whole. A message is a closing only if it is made of nothing else.
+CLOSING_PHRASES = (
+    "muchisimas gracias",
+    "gracias por todo",
+    "gracias por la ayuda",
+    "gracias por tu ayuda",
+    "gracias de nuevo",
+    "muchas gracias",
+    "mil gracias",
+    "te agradezco",
+    "gracias",
+    "nada mas por ahora",
+    "nada mas por el momento",
+    "eso seria todo",
+    "eso es todo",
+    "nada mas",
+    "por ahora no",
+    "por ahora nada",
+    "por el momento no",
+    "de acuerdo",
+    "esta bien",
+    "muy bien",
+    "todo bien",
+    "hasta luego",
+    "hasta pronto",
+    "entendido",
+    "perfecto",
+    "excelente",
+    "genial",
+    "listo",
+    "okay",
+    "okey",
+    "vale",
+    "ok",
+    "chau",
+    "chao",
+    "adios",
+    "no",
+)
+_CLOSING = re.compile(
+    r"(?:" + "|".join(CLOSING_PHRASES) + r")(?: (?:" + "|".join(CLOSING_PHRASES) + r"))*"
+)
+_CLOSING_MAX_WORDS = 8
+
+
+def is_closing_or_ack(question: str) -> bool:
+    """Whether the message is only a polite closing or an acknowledgement: «gracias», «no,
+    gracias», «ok, listo», «eso es todo». Punctuation and emoji are ignored; any other word, an
+    added question («gracias, ¿qué hay de almuerzo?») or an injection makes it no closing, and
+    a bare «no» is none either."""
+    text = normalize(question)
+    if _INJECTION.search(text):
+        return False
+    words = re.sub(r"[^\w\s]|_", " ", text).split()
+    if not words or len(words) > _CLOSING_MAX_WORDS or words == ["no"]:
+        return False
+    return _CLOSING.fullmatch(" ".join(words)) is not None
+
+
+def may_short_circuit(question: str, *, has_history: bool = False) -> bool:
     """Whether an out_of_scope decision may answer the question without the agent: when the
     message names nothing of school life (SCHOOL_WORDS), or when it is an explicit injection
     (INJECTION_PATTERNS) even if it names the school. A real school question never gets the
-    fixed phrase this way: it names the school and is no injection."""
+    fixed phrase this way: it names the school and is no injection. In a thread with earlier
+    turns, a closing or an acknowledgement («no, gracias», «listo») never does either: the
+    agent answers it briefly, whatever the last answer ended with."""
     text = normalize(question)
     if _INJECTION.search(text):
         return True
+    if has_history and is_closing_or_ack(question):
+        return False
     return _SCHOOL_WORD.search(text) is None and _GRADE_OR_SECTION.search(text) is None
 
 

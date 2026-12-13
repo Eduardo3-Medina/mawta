@@ -78,15 +78,17 @@ _DURATION_KEY = re.compile(
 # The name of a tool's view, not a figure: «ficha integral 360°» (ficha_integral_alumno).
 _VIEW_NAME = re.compile(r"\b360\s*°")
 # A grade written as an ordinal, part of a section's name: «1ro A», «2do B», «5to», «1er grado»,
-# «1era», «3.° A», «4º». Only 1 to 6, the grades of primaria and secundaria, and only with the
-# ordinal's own ending: a bare «3», «90°» or «3 %» is still a figure.
+# «1era», «3.° A», «4º», «3.ª A». Only 1 to 6, the grades of primaria and secundaria, and only
+# with the ordinal's own ending: a bare «3», «90°» or «3 %» is still a figure.
 _GRADE_ORDINAL = re.compile(
-    r"(?<![\d.,])[1-6](?:ro|do|to|era|er|ra|da|ta|\.?\s?[°º])(?![\w°º])", re.IGNORECASE
+    r"(?<![\d.,])[1-6](?:ro|do|to|era|er|ra|da|ta|\.?\s?[°ºª])(?![\w°ºª])", re.IGNORECASE
 )
 # The number of a Peruvian norm, a name the prompt's rules cite: «RVM 048-2024», «RVM N.° 094-2020-
-# MINEDU», «RM 281-2016-MINEDU». Only after the norm's prefix: a year on its own is still a figure.
+# MINEDU», «RVM N.º 094-2020-MINEDU», «R.V.M. N.° 048-2024», «RM 281-2016-MINEDU». Only after the
+# norm's prefix, with or without its dots: a year on its own is still a figure.
 _NORM_ID = re.compile(
-    r"\b(?:RVM|RM|RSG|DS)\s*(?:N(?:\.\s?°|°|º|ro\.?)\s*)?\d{2,4}-\d{4}(?:-MINEDU)?\b"
+    r"\b(?:RVM|RM|RSG|DS|R\.V\.M\.|R\.M\.|R\.S\.G\.|D\.S\.)\s*(?:N(?:\.\s?[°º]|[°º]|ro\.?)\s*)?"
+    r"\d{2,4}-\d{4}(?:-MINEDU)?\b"
 )
 
 

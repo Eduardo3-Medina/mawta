@@ -95,7 +95,11 @@ def test_the_prompt_answers_direct_first_and_keeps_its_hard_rules():
         "Never rank, praise or criticise students or teachers",
         "official result is decided when the school year closes",
         "call the tool again instead of answering from an earlier result",
-        "pendiente_barrido=true",
+        "never write a field name of the tool's result",
+        "in at most about 120 words",
+        "at most about 140 words in all",
+        "at most about 180 words, or about 130 when the director asks for a brief one",
+        "is never out of scope: reply politely in one short sentence, without calling any tool",
         "never claim hundreds of rows are printed inline",
     ):
         assert rule in prompt, rule
@@ -114,7 +118,8 @@ def test_the_prompt_names_clarification_options_and_keeps_drafts_off_sin_herrami
         "never for a draft (see Analysis)",
         # Spanish only.
         "Write only Spanish, with no English words",
-        "keeping literal identifiers and names as they are",
+        "with no English words in headings or prose",
+        "never the keys of a tool's result",
     ):
         assert rule in prompt, rule
     # Each rule is stated once, in the section that owns it.
