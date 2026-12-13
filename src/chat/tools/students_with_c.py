@@ -15,8 +15,8 @@ from chat.tools.base import (
     Tool,
     ToolOutcome,
     fetch_rows,
+    outcome_with_blocks,
     rows_for_model,
-    shown,
     students_by_group,
 )
 from mawta_schema import api_views as v
@@ -99,7 +99,7 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
         f"{term['name']} · {scope.describe()}. C en al menos una competencia; por sección y "
         "apellido.",
     )
-    return ToolOutcome(result=result, blocks=shown(args, table if rows else None))
+    return outcome_with_blocks(result, args, table if rows else None)
 
 
 TOOL = Tool(

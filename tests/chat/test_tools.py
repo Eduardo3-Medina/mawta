@@ -186,6 +186,9 @@ async def test_summary_defaults_to_the_last_period_with_levels(chat_url: str):
     assert bars["tipo"] == "barras_apiladas"
     assert bars["categorias"] == ["AD", "A", "B", "C"]
     assert bars["grupos"][0] == {"etiqueta": "Matemática", "valores": [0, 8, 4, 6]}
+    assert bars["total"] == {"etiqueta": "Total", "valores": [0, 24, 20, 18]}
+    assert out.result["periodos_sin_niveles"] == ["Bimestre IV"]
+    assert "Bimestre IV aún no registra niveles de logro." in bars["nota"]
 
 
 async def test_summary_counts_students_apart_from_levels(chat_url: str):
@@ -433,6 +436,11 @@ async def test_the_comparison_delta_bars_block_has_every_group_and_a_total(chat_
     assert block["total"]["logro_final"] == total["final"]["porcentaje_logro"]
     assert block["total"]["var_logro"] == total["variacion"]["porcentaje_logro"]
     assert block["total"]["var_c"] == total["variacion"]["porcentaje_C"]
+    assert block["categorias"] == ["AD", "A", "B", "C"]
+    assert len(block["total"]["niveles_inicial"]) == 4
+    assert len(block["total"]["niveles_final"]) == 4
+    assert out.result["periodos_sin_niveles"] == ["Bimestre IV"]
+    assert "Bimestre IV aún no registra niveles de logro." in block["nota"]
 
 
 # --- alumnos_con_c --------------------------------------------------------------------------

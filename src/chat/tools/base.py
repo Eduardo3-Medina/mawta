@@ -19,10 +19,13 @@ MAX_MODEL_ROWS = 60
 class ToolOutcome:
     """result goes to the model; blocks go to the director as they are (built from the database,
     never from the model's text: the model does not retype numbers). A tool fills blocks only
-    when the model asked to show them (mostrar_bloque)."""
+    when the model asked to show them (mostrar_bloque), while keeping candidate_blocks so the
+    graph can deterministically rescue a block when the director asked for a visual or the final
+    text promises one below."""
 
     result: dict[str, Any]
     blocks: list[dict[str, Any]] = field(default_factory=list)
+    candidate_blocks: list[dict[str, Any]] = field(default_factory=list)
     is_error: bool = False
 
 
@@ -98,6 +101,19 @@ def shown(args: Args, *blocks: dict[str, Any] | None) -> list[dict[str, Any]]:
     if not args.get(SHOW_BLOCK):
         return []
     return [b for b in blocks if b is not None]
+
+
+def outcome_with_blocks(
+    result: dict[str, Any], args: Args, *blocks: dict[str, Any] | None
+) -> ToolOutcome:
+    """Build a ToolOutcome whose `blocks` obey mostrar_bloque while `candidate_blocks` always
+    preserves every non-None block built from the query (zero extra SQL on deterministic rescue)."""
+    valid = [b for b in blocks if b is not None]
+    return ToolOutcome(
+        result=result,
+        blocks=valid if args.get(SHOW_BLOCK) else [],
+        candidate_blocks=valid,
+    )
 
 
 @dataclass(frozen=True)

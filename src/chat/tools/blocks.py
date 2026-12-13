@@ -44,15 +44,24 @@ def bars(
     return out
 
 
-def stacked_bars(title: str, groups: list[tuple[str, list[int]]], note: str) -> dict[str, Any]:
-    """One bar per group, split into AD/A/B/C counts (drawn at 100 %)."""
-    return {
+def stacked_bars(
+    title: str,
+    groups: list[tuple[str, list[int]]],
+    note: str,
+    *,
+    total: tuple[str, list[int]] | None = None,
+) -> dict[str, Any]:
+    """One bar per group, split into AD/A/B/C counts (drawn at 100 %), with optional scope total."""
+    out: dict[str, Any] = {
         "tipo": "barras_apiladas",
         "titulo": title,
         "categorias": list(LEVELS),
         "grupos": [{"etiqueta": label, "valores": values} for label, values in groups],
         "nota": note,
     }
+    if total is not None:
+        out["total"] = {"etiqueta": total[0], "valores": total[1]}
+    return out
 
 
 def delta_bars(
@@ -62,9 +71,12 @@ def delta_bars(
     groups: list[dict[str, Any]],
     total: dict[str, Any],
     note: str,
+    *,
+    categorias: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Percentage-point variations between two periods (A+AD and C) per group plus Total."""
-    return {
+    """Percentage-point variations between two periods (A+AD and C) per group plus Total,
+    optionally carrying the full AD/A/B/C counts per period."""
+    out: dict[str, Any] = {
         "tipo": "barras_variacion",
         "titulo": title,
         "periodo_inicial": period_start,
@@ -73,6 +85,9 @@ def delta_bars(
         "total": total,
         "nota": note,
     }
+    if categorias:
+        out["categorias"] = list(categorias)
+    return out
 
 
 def matrix(
@@ -97,9 +112,15 @@ def trend_lines(
     note: str,
     *,
     unit: str = "%",
+    categorias: list[str] | None = None,
+    por_periodo_niveles: list[dict[str, Any]] | None = None,
+    series_por_metrica: dict[str, list[dict[str, Any]]] | None = None,
+    grupos_niveles: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Multi-point temporal series (periods or ISO weeks); None is a missing point, never 0."""
-    return {
+    """Multi-point temporal series (periods or ISO weeks); None is a missing point, never 0.
+    Optional enriched level matrices allow the frontend to render bars, donuts or alternative
+    metrics deterministically without another model call."""
+    out: dict[str, Any] = {
         "tipo": "lineas",
         "titulo": title,
         "eje_x": x_labels,
@@ -107,6 +128,15 @@ def trend_lines(
         "series": series,
         "nota": note,
     }
+    if categorias:
+        out["categorias"] = list(categorias)
+    if por_periodo_niveles:
+        out["por_periodo_niveles"] = por_periodo_niveles
+    if series_por_metrica:
+        out["series_por_metrica"] = series_por_metrica
+    if grupos_niveles:
+        out["grupos_niveles"] = grupos_niveles
+    return out
 
 
 def block_item_count(block: dict[str, Any]) -> int:

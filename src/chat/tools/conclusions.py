@@ -15,8 +15,8 @@ from chat.tools.base import (
     Tool,
     ToolOutcome,
     fetch_rows,
+    outcome_with_blocks,
     rows_for_model,
-    shown,
 )
 from mawta_schema import api_views as v
 
@@ -104,7 +104,7 @@ async def _for_student(
         ],
         f"{student['full_name']} ({student['section_name']}).",
     )
-    return ToolOutcome(result=result, blocks=shown(args, table))
+    return outcome_with_blocks(result, args, table)
 
 
 async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
@@ -263,7 +263,7 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
         f"{term['name']} · {scope.describe()}. {total_done} de {total_req} conclusiones "
         f"obligatorias en estado final ({total_pending} pendientes).",
     )
-    return ToolOutcome(result=result, blocks=shown(args, table if groups else None))
+    return outcome_with_blocks(result, args, table if groups else None)
 
 
 TOOL = Tool(
