@@ -70,6 +70,8 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
             if cell == "C":
                 c_per_term[col] += 1
             levels_per_term[col][cell if cell in levels_per_term[col] else "sin nivel"] += 1
+    for counts in levels_per_term.values():
+        counts["evaluadas"] = sum(counts[k] for k in ("AD", "A", "B", "C"))
     without_levels = [t["name"] for t in all_terms if not t["has_levels"]]
     result: dict[str, Any] = {
         "alumno": student["full_name"],
@@ -78,6 +80,7 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
         "matriculado_desde": student["joined_on"].isoformat(),
         "regla": RULE,
         "cantidad_de_C_por_periodo": c_per_term,
+        "total_competencias": len(competencies),
         "competencias_por_nivel_y_periodo": levels_per_term,
         "competencias": model_rows,
     }

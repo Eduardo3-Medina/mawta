@@ -364,10 +364,7 @@ TOOL = Tool(
     params={
         "grado": Param(resolve.GRADO_HINT),
         "seccion": Param(resolve.SECCION_HINT),
-        "area": Param(
-            "Área, only when the director named one or a previous result pointed to it. Empty = "
-            "every área."
-        ),
+        "area": Param(resolve.AREA_HINT),
         "minimo": Param("Shortest streak to list, in periods (default 2).", kind="integer"),
         "vista": Param(
             "Block view when mostrar_bloque=true: 'detalle' (student list, default), "

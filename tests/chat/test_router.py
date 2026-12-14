@@ -10,7 +10,7 @@ import pytest
 from agent.llm import Usage
 from agent.llm.fake import Fake, FakeReply
 from chat.prompt import VOICE_NOTES
-from chat.router import BASE_TOOLS, DOMAIN_ROUTES, ModelRouter
+from chat.router import BASE_TOOLS, CLOSING_REPLY, DOMAIN_ROUTES, ModelRouter
 from chat.tools import REGISTRY
 from chat.tools.scope import OUT_OF_SCOPE
 from tests.chat.conftest import (
@@ -284,7 +284,7 @@ async def test_out_of_scope_is_answered_by_the_router_without_the_model(
     # The next question carries a well-formed history: the question and the fixed answer.
     router.script(decision("niveles_de_logro"))
     fake_llm.script(text_turn("Claro."))
-    await ask(client, me, thread, "Ok, gracias")
+    await ask(client, me, thread, "Ok, ¿y en matemática?")
     assert [m["role"] for m in fake_llm.calls[-1]] == ["user", "assistant", "user"]
     assert fake_llm.calls[-1][1]["content"] == OUT_OF_SCOPE
 
@@ -366,37 +366,60 @@ async def test_out_of_scope_after_a_question_of_the_assistant_is_vetoed(
     )
 
     await ask(client, me, thread, "¿Cómo vamos?")
-    events = await ask(client, me, thread, "No, gracias")
+    events = await ask(client, me, thread, "Sí, por favor")
 
     assert answer_of(events) == "De acuerdo."
     assert fake_llm.tools[-1] == EVERY_TOOL
 
 
 @pytest.mark.parametrize("closing", ["no, gracias", "gracias", "ok, listo"])
-async def test_a_closing_after_an_answer_with_no_question_is_vetoed(
+async def test_a_closing_after_an_answer_gets_the_fixed_reply_without_the_router_or_model(
     chat_client_for: Any, session: Session, fake_llm: FakeLLM, closing: str
 ):
-    # The answer ends with a period, so only the closing itself vetoes the shortcut: the agent
-    # answers it, with every tool mounted, instead of the fixed out-of-scope phrase.
+    # The answer ends with a period, as in production's «no, gracias» that got the
+    # out-of-scope phrase: the closing is answered with the fixed reply, with no model call.
     router = FakeRouter()
     tracer = RecordingTracer()
     client = await routed_client(chat_client_for, fake_llm, router, tracer)
     me = await session(ANA)
     thread = await new_thread(client, me)
-    router.script(decision("asistencia_y_sesiones"), decision("out_of_scope"))
-    fake_llm.script(
-        text_turn("No hay registros de asistencia del 7 al 12 de diciembre de 2026."),
-        text_turn("De nada, aquí estaré."),
-    )
+    router.script(decision("asistencia_y_sesiones"))
+    fake_llm.script(text_turn("No hay registros de asistencia del 7 al 12 de diciembre de 2026."))
 
     await ask(client, me, thread, "¿Cómo va la asistencia esta semana?")
     events = await ask(client, me, thread, closing)
 
-    assert answer_of(events) == "De nada, aquí estaré."
-    assert answer_of(events) != OUT_OF_SCOPE
-    assert fake_llm.tools[-1] == EVERY_TOOL
+    assert answer_of(events) == CLOSING_REPLY
+    assert len(router.calls) == 1 and len(fake_llm.calls) == 1
     route = tracer.questions[-1].routers[0]["result"]
-    assert route["short_circuit"] is False and route["full_set"] == "out_of_scope_vetoed"
+    assert route["closing"] is True and route["short_circuit"] is True
+    assert route["routes"] == [] and route["tools"] == []
+    assert [e for e in events if e.get("kind") == "tool_call"] == []
+
+
+async def test_a_closing_after_an_offer_ends_only_when_it_declines_or_thanks(
+    chat_client_for: Any, session: Session, fake_llm: FakeLLM
+):
+    # «ok» after «¿Quieres ver los alumnos con C?» accepts the offer: the agent answers it.
+    router = FakeRouter()
+    client = await routed_client(chat_client_for, fake_llm, router)
+    me = await session(ANA)
+    thread = await new_thread(client, me)
+    router.script(decision("niveles_de_logro"), decision("niveles_de_logro"))
+    fake_llm.script(
+        text_turn("Hay niveles en C en el periodo. ¿Quieres ver los alumnos con C?"),
+        text_turn("Estos son los alumnos con C."),
+        text_turn("Hay niveles en C en el periodo. ¿Quieres ver los alumnos con C?"),
+    )
+
+    await ask(client, me, thread, "¿Cómo vamos en niveles?")
+    accepted = await ask(client, me, thread, "ok")
+    await ask(client, me, thread, "¿Cómo vamos en niveles?")
+    declined = await ask(client, me, thread, "no, gracias")
+
+    assert answer_of(accepted) == "Estos son los alumnos con C."
+    assert answer_of(declined) == CLOSING_REPLY
+    assert len(router.calls) == 3
 
 
 async def test_a_closing_that_opens_a_thread_or_hides_an_injection_keeps_the_shortcut(

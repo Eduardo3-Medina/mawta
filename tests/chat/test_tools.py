@@ -181,7 +181,13 @@ async def test_summary_defaults_to_the_last_period_with_levels(chat_url: str):
     assert out.result["periodo"] == "Bimestre III"  # B-IV is current but has no levels yet
     assert out.result["agrupado_por"] == "area"
     # Only live levels of área competencies: Elena's corrected C and her transversal C are out.
-    assert out.result["totales_de_niveles"] == {"AD": 0, "A": 24, "B": 20, "C": 18}
+    assert out.result["totales_de_niveles"] == {
+        "AD": 0,
+        "A": 24,
+        "B": 20,
+        "C": 18,
+        "total_niveles": 62,
+    }
     bars = out.blocks[0]
     assert bars["tipo"] == "barras_apiladas"
     assert bars["categorias"] == ["AD", "A", "B", "C"]
@@ -199,7 +205,9 @@ async def test_summary_counts_students_apart_from_levels(chat_url: str):
 
     assert out.result["alumnos_con_C"] == with_c.result["alumnos_con_C"]
     assert 0 < out.result["alumnos_con_C"] <= out.result["alumnos_evaluados"]
-    assert sum(out.result["totales_de_niveles"].values()) > out.result["alumnos_evaluados"]
+    totals = out.result["totales_de_niveles"]
+    assert totals["total_niveles"] == sum(totals[level] for level in ("AD", "A", "B", "C"))
+    assert totals["total_niveles"] > out.result["alumnos_evaluados"]
     mat = next(g for g in out.result["grupos"] if g["grupo"] == "Matemática")
     assert mat["total_niveles"] == 18 and 0 < mat["alumnos_con_C"] <= mat["alumnos"]
     assert "alumnos evaluados" in out.blocks[0]["nota"]
@@ -265,6 +273,7 @@ async def test_summary_of_an_area_by_competency_names_the_ones_without_levels(ch
         "MAT-C2 · Resuelve problemas de regularidad, equivalencia y cambio",
     ]
     assert out.result.get("competencias_sin_nivel", []) == []
+    assert "cantidad_competencias_sin_nivel" not in out.result
 
 
 async def test_summary_by_section(chat_url: str):
@@ -705,6 +714,10 @@ def test_the_same_levels_project_differently_mid_cycle_and_at_its_end():
              area("CYT", "C", "B"), area("EPT", "A")]  # fmt: skip
     assert project_mid_cycle(marta).situation == "promovería"  # half is B or above
     assert project_end_of_cycle(marta).situation == "en riesgo de permanecer"  # half is C
+    assert project_mid_cycle(marta).detail["cantidad_areas_no_aprobadas"] == 0
+    end = project_end_of_cycle(marta).detail
+    assert end["cantidad_areas_con_C_en_la_mitad_o_mas"] == 4
+    assert end["cantidad_areas_con_alguna_C"] == 4
 
     all_b = [area(n, "B", "B") for n in ("MAT", "COM", "ING", "CYT")]
     assert project_mid_cycle(all_b).situation == "promovería"
@@ -750,6 +763,10 @@ async def test_student_history_is_a_matrix_with_empty_cells_for_no_level(chat_ur
 
     assert out.result["alumno"] == "Ana Alvarez Ruiz"
     assert out.result["cantidad_de_C_por_periodo"] == {"B-I": 1, "B-II": 1, "B-III": 1, "B-IV": 0}
+    # Counted by the tool, so the model never adds them up: 2 competencies, 1 with a level.
+    assert out.result["total_competencias"] == 2
+    by_term = out.result["competencias_por_nivel_y_periodo"]
+    assert [by_term[t]["evaluadas"] for t in ("B-I", "B-IV")] == [1, 0]
     matrix = out.blocks[0]
     assert matrix["tipo"] == "matriz"
     assert matrix["columnas"] == ["B-I", "B-II", "B-III", "B-IV"]
@@ -955,6 +972,7 @@ def test_students_are_broken_down_by_stage_and_section_without_repeats():
             "4to B de primaria": 1,
             "1ro A de secundaria": 1,
         },
+        "cantidad_secciones": 3,
     }
     assert students_by_group(rows[:2]) == {}
 
@@ -1028,3 +1046,22 @@ def test_a_stage_the_director_did_not_name_is_dropped_from_the_arguments():
     assert drop_unsaid_stage(sent, "¿Cuántos C hay en 1B de secundaria?") == sent
     assert drop_unsaid_stage({"periodo": "T-II"}, "¿Y en el T-II?") == {"periodo": "T-II"}
     assert drop_unsaid_stage(None, "1B") is None
+
+
+def test_the_level_tools_name_the_areas_with_ingles_as_one_of_its_own():
+    from chat.tools.resolve import AREA_HINT
+
+    assert "Inglés (an área of its own)" in AREA_HINT
+    for name in (
+        "resumen_de_niveles",
+        "alumnos_con_c",
+        "riesgo_por_competencia",
+        "comparar_periodos",
+        "evolucion_temporal",
+        "cobertura_de_evaluaciones",
+        "avance_de_planificacion",
+        "experiencias_y_criterios",
+        "notas_de_voz_docentes",
+        "buscar_en_notas_de_voz",
+    ):
+        assert REGISTRY[name].params["area"].description == AREA_HINT, name

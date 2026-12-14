@@ -264,6 +264,16 @@ async def test_teacher_voice_notes_finds_zero_note_teachers_and_unfiltered_trans
     assert totals["docentes_sin_notas"] >= 1
     assert totals["total_notas"] == 2
     assert totals["duracion_total_min"] == 1.0
+    # The attribution totals are the sums of the teachers' rows: the model never adds them up.
+    rows = summary.result["filas"]
+    assert totals["notas_atribuidas"] == sum(r["atribuidas"] for r in rows)
+    assert totals["notas_pendientes_atribucion"] == sum(r["pendientes_atribucion"] for r in rows)
+    assert totals["porcentaje_atribuidas"] == round(
+        100 * totals["notas_atribuidas"] / totals["total_notas"], 1
+    )
+    assert totals["porcentaje_pendientes_atribucion"] == round(
+        100 * totals["notas_pendientes_atribucion"] / totals["total_notas"], 1
+    )
     assert any("Rojas" in name for name in summary.result["lista_sin_notas"])
     assert summary.blocks[0]["tipo"] == "tabla"
 

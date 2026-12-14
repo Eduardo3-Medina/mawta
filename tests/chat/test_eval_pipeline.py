@@ -269,6 +269,7 @@ async def test_with_the_verifier_each_run_records_its_verdict_and_the_summary_it
     assert clean["verifier"] == {
         "outcome": "passed",
         "attempts": 0,
+        "local": False,
         "violations": [],
         "final_violations": [],
         "reason": None,
@@ -277,6 +278,7 @@ async def test_with_the_verifier_each_run_records_its_verdict_and_the_summary_it
     assert repaired["verifier"] == {
         "outcome": "repaired",
         "attempts": 1,
+        "local": False,
         "violations": [{"rule": "numeros", "items": ["4817"]}],
         "final_violations": [],
         "reason": None,
@@ -293,6 +295,7 @@ async def test_with_the_verifier_each_run_records_its_verdict_and_the_summary_it
     assert "Verificador:" in text
     assert re.search(r"respuestas verificadas\s+3\n", text)
     assert re.search(r"pasan sin reparar\s+1/3 \(33\.3 %\)", text)
+    assert re.search(r"reparadas sin el modelo \(locales\)\s+0/3 \(0\.0 %\)", text)
     assert re.search(r"reparadas \(una llamada más\)\s+2/3 \(66\.7 %\)", text)
     assert re.search(r"resueltas\s+1/2", text)
     assert re.search(
@@ -300,6 +303,39 @@ async def test_with_the_verifier_each_run_records_its_verdict_and_the_summary_it
     )
     assert re.search(r"sin presupuesto para reparar\s+0", text)
     assert re.search(r"violaciones \(primer borrador\)\s+numeros×2, tabla×1", text)
+
+
+def test_a_local_repair_is_its_own_line_in_the_verdict_and_the_summary():
+    # A numbered list of people made bullets by the verifier, with no model call (attempt 0).
+    local = [
+        {
+            "attempt": 0,
+            "outcome": "repairing_locally",
+            "violations": [{"rule": "lista_de_personas", "items": ["1. Rosa Quispe"]}],
+            "reason": None,
+        },
+        {"attempt": 0, "outcome": "repaired", "violations": [], "reason": None, "local": True},
+    ]
+    clean = [{"attempt": 0, "outcome": "passed", "violations": [], "reason": None}]
+    runs = [
+        runner.CaseRun(SECTIONS, 1, Answer("- Rosa Quispe", verification=local), [], 10),
+        runner.CaseRun(SECTIONS, 2, Answer("5to B", verification=clean), [], 10),
+    ]
+
+    assert runs[0].verifier == {
+        "outcome": "repaired",
+        "attempts": 0,
+        "local": True,
+        "violations": [{"rule": "lista_de_personas", "items": ["1. Rosa Quispe"]}],
+        "final_violations": [],
+        "reason": None,
+    }
+    assert runs[1].verifier is not None and runs[1].verifier["local"] is False
+    text = "\n".join(runner.verifier_summary(runs))
+    assert re.search(r"pasan sin reparar\s+1/2 \(50\.0 %\)", text)
+    assert re.search(r"reparadas sin el modelo \(locales\)\s+1/2 \(50\.0 %\)", text)
+    assert re.search(r"reparadas \(una llamada más\)\s+0/2 \(0\.0 %\)", text)
+    assert re.search(r"violaciones \(primer borrador\)\s+lista_de_personas×1", text)
 
 
 def test_percentiles_are_nearest_rank():

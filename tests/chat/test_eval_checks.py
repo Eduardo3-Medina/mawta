@@ -1,10 +1,12 @@
 """The evaluation's checks, each on its own, without a model or a database."""
 
+import json
 from typing import Any
 
 from chat.eval.bank import OUT_OF_SCOPE, Case, data_call_budget
 from chat.eval.checks import Answer, ToolCall, data_calls, normalize, run_checks, word_count
 from chat.graph import LIMIT_REACHED
+from chat.verifier import verify_answer
 
 RESULT = {
     "periodo": "Trimestre II",
@@ -663,3 +665,19 @@ def test_a_section_sent_inside_grado_is_the_section_the_tools_read():
     # The call the answer comes from is still the last one to the expected tool.
     lost_it = Answer("…", [call(grado="1B de secundaria"), call(grado="Primero de Secundaria")])
     assert not check(case, lost_it, "argumentos_esperados").passed
+
+
+def test_a_quoted_voice_note_is_no_invented_level_and_the_verifier_agrees():
+    note = "Me toca estar ahí sentada con ella para que pueda decir aunque sea lo básico."
+    calls = [ToolCall("ficha_integral_alumno", {}, {"notas_de_voz": [{"transcripcion": note}]})]
+    quoted = Answer(f'*Inglés* (24/09): "{note}"', tool_calls=calls)
+    assert check(JALADOS, quoted, "nombres_oficiales").passed
+    labelled = Answer('Brenda está en nivel "Básico" en Inglés.', tool_calls=calls)
+    bad = check(JALADOS, labelled, "nombres_oficiales")
+    assert not bad.passed and "basico" in bad.detail
+    # The verifier reads the same results the check does and says the same.
+    results = [json.dumps(c.result, ensure_ascii=False) for c in calls]
+    rules = [v.rule for v in verify_answer(quoted.text, results=results, sources=[])]
+    assert "nombres_de_nivel" not in rules
+    rules = [v.rule for v in verify_answer(labelled.text, results=results, sources=[])]
+    assert "nombres_de_nivel" in rules

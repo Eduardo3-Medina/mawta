@@ -167,6 +167,7 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
     }
     if without:
         result["competencias_sin_nivel"] = without
+        result["cantidad_competencias_sin_nivel"] = {name: len(c) for name, c in without.items()}
     missing_terms = resolve.open_terms_without_levels(all_terms)
     if missing_terms:
         result["periodos_sin_niveles"] = missing_terms
@@ -217,10 +218,7 @@ TOOL = Tool(
         ),
         "grado": Param(resolve.GRADO_HINT),
         "seccion": Param(resolve.SECCION_HINT),
-        "area": Param(
-            "Área, only when the director named one or a previous result pointed to it. Empty = "
-            "every área."
-        ),
+        "area": Param(resolve.AREA_HINT),
         "agrupar_por": Param(
             'One row per "area", per "competencia" or per "seccion". Default: per área, or per '
             "competency when an área is given.",

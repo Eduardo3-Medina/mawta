@@ -51,7 +51,10 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
         "alcance": scope.describe(),
         "agrupado_por": agrupar_por,
         "regla": RULE,
-        "totales_de_niveles": dict(zip(blocks.LEVELS, totals, strict=True)),
+        "totales_de_niveles": {
+            **dict(zip(blocks.LEVELS, totals, strict=True)),
+            "total_niveles": sum(totals),
+        },
         "porcentajes_totales": levels.percentages(totals),
         "alumnos_evaluados": summary.students,
         "alumnos_con_C": summary.students_with_c,
@@ -61,6 +64,7 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
         result["aviso_periodo"] = period_note
     if summary.without_levels:
         result["competencias_sin_nivel"] = summary.without_levels
+        result["cantidad_competencias_sin_nivel"] = len(summary.without_levels)
     missing_terms = resolve.open_terms_without_levels(all_terms)
     if missing_terms:
         result["periodos_sin_niveles"] = missing_terms
@@ -113,10 +117,7 @@ TOOL = Tool(
         ),
         "grado": Param(resolve.GRADO_HINT),
         "seccion": Param(resolve.SECCION_HINT),
-        "area": Param(
-            "Área, only when the director named one or a previous result pointed to it. Empty = "
-            "every área."
-        ),
+        "area": Param(resolve.AREA_HINT),
         "agrupar_por": Param(
             'One group per "area", per "competencia" or per "seccion". Default: per área, or per '
             "competency when an área is given.",

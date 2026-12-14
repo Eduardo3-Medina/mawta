@@ -662,7 +662,7 @@ TOOL = Tool(
         "hasta": Param('End date YYYY-MM-DD (only for indicador="asistencia_semanal").'),
         "grado": Param(resolve.GRADO_HINT),
         "seccion": Param(resolve.SECCION_HINT),
-        "area": Param("Área, only when the director named one. Empty = every área."),
+        "area": Param(resolve.AREA_HINT),
         "agrupar_por": Param(
             'One series overall ("total", default) or separate lines by "area", "seccion" or '
             '"competencia" (competencia only for indicador="logro").',

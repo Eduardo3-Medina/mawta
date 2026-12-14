@@ -286,7 +286,9 @@ async def test_hybrid_search_finds_by_meaning_and_words_and_never_the_hidden_not
     assert _has(out, NAMES["a"])
     # The pending note is found by its words and marked.
     pending = [r for r in out.result["filas"] if "celular" in r["transcripcion"]]
-    assert len(pending) == 1 and pending[0]["pendiente_barrido"] is True
+    assert len(pending) == 1 and pending[0]["confirmacion_alumno"] == "pendiente de confirmar"
+    # No internal flag reaches the model to be copied into the answer.
+    assert "pendiente_barrido" not in repr(out.result)
     # Grouped by period, in order, with each period named.
     periods = [r["periodo"] for r in out.result["filas"]]
     assert periods == sorted(periods, key=lambda p: ("B-I", "B-II").index(p))
@@ -353,7 +355,7 @@ async def test_student_notes_skip_discarded_and_carry_their_period(notes_url: st
     assert not any("fue borrada" in t for t in texts)
     assert [r["periodo"] for r in rows] == ["B-I", "B-II", "B-II"]
     assert out.result["totales"]["notas_por_periodo"] == {"B-I": 1, "B-II": 2}
-    assert [r["pendiente_barrido"] for r in rows].count(True) == 1
+    assert ["confirmacion_alumno" in r for r in rows].count(True) == 1
 
 
 async def test_student_notes_of_several_periods_come_back_labelled(notes_url: str):

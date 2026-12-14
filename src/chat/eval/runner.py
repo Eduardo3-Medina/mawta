@@ -182,9 +182,11 @@ class CaseRun:
     @property
     def verifier(self) -> dict[str, Any] | None:
         """The verifier's verdict on the run: its final outcome (passed, repaired or
-        unresolved), the repairs it asked for (0 or 1), the rules the first draft broke and
-        those the emitted answer still breaks, and why it was unresolved. None without the
-        verifier, or when no draft reached it (an error, a cut answer, out of scope)."""
+        unresolved), the repairs it asked the model for (0 or 1), whether it fixed the draft
+        itself with no model call (local: a numbered list of people made bullets), the rules the
+        first draft broke and those the emitted answer still breaks, and why it was unresolved.
+        None without the verifier, or when no draft reached it (an error, a cut answer, out of
+        scope)."""
         checks = self.answer.verification
         if not checks:
             return None
@@ -192,6 +194,7 @@ class CaseRun:
         return {
             "outcome": final["outcome"],
             "attempts": max(int(c["attempt"]) for c in checks),
+            "local": any(bool(c.get("local")) for c in checks),
             "violations": first["violations"],
             "final_violations": final["violations"],
             "reason": final.get("reason"),
@@ -542,6 +545,8 @@ def verifier_summary(runs: Sequence[CaseRun]) -> list[str]:
     lines.append(f"  {'respuestas verificadas':44} {n}")
     clean = sum(v["outcome"] == "passed" for v in verdicts)
     lines.append(f"  {'pasan sin reparar':44} {_share(clean, n)}")
+    local = sum(bool(v.get("local")) for v in verdicts)
+    lines.append(f"  {'reparadas sin el modelo (locales)':44} {_share(local, n)}")
     repaired = [v for v in verdicts if v["attempts"]]
     lines.append(f"  {'reparadas (una llamada más)':44} {_share(len(repaired), n)}")
     resolved = sum(v["outcome"] == "repaired" for v in repaired)
