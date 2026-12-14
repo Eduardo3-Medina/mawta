@@ -90,7 +90,13 @@ from chat.tools import (
 from chat.tools.resolve import drop_unsaid_stage
 from chat.tools.scope import NO_TOOL_TOOL, OUT_OF_SCOPE, OUT_OF_SCOPE_TOOL
 from chat.tracing import QuestionTrace, no_question
-from chat.verifier import answer_sources, correction, verify_answer
+from chat.verifier import (
+    answer_sources,
+    correction,
+    strip_correction_preamble,
+    unnumber_lists,
+    verify_answer,
+)
 
 log = logging.getLogger(__name__)
 
@@ -508,7 +514,13 @@ def build_graph(
             log.warning("the repair of a draft ended %s: the draft goes out as it was", failure)
             fixed = dataclasses.replace(pending, repair_failure=failure)
         else:
-            fixed = PendingAnswer(turn.message, "".join(collect), turn.stop_reason)
+            # A repair that kept its draft and appended «Corrección: …» goes out as the
+            # corrected answer only.
+            text = strip_correction_preamble("".join(collect))
+            message = (
+                turn.message if text == "".join(collect) else {**turn.message, "content": text}
+            )
+            fixed = PendingAnswer(message, text, turn.stop_reason)
         return {
             "pending_answer": fixed,
             "repair_note": None,
@@ -526,9 +538,26 @@ def build_graph(
         attempt = state.get("repair_attempts") or 0
         results, sources = answer_sources(state["messages"], configurable.get("school"))
         violations = verify_answer(pending.text, results=results, sources=sources)
+        local = False
+        if violations and all(v.rule == "lista_de_personas" for v in violations):
+            # A numbered list of people is fixed without the model: its lines become bullets.
+            text = unnumber_lists(pending.text)
+            if not verify_answer(text, results=results, sources=sources):
+                first = {
+                    "attempt": attempt,
+                    "outcome": "repairing_locally",
+                    "violations": [v.as_dict() for v in violations],
+                    "reason": None,
+                }
+                _trace(configurable).verification({**first, "draft": pending.text})
+                writer({"kind": "verification", **first})
+                message = {**pending.message, "content": text}
+                pending = dataclasses.replace(pending, message=message, text=text)
+                violations = []
+                local = True
         reason: str | None = None
         if not violations:
-            outcome = "repaired" if attempt else "passed"
+            outcome = "repaired" if attempt or local else "passed"
         elif attempt == 0 and state["model_calls"] < max_model_calls:
             outcome = "repairing"
         else:
@@ -539,6 +568,7 @@ def build_graph(
             "outcome": outcome,
             "violations": [v.as_dict() for v in violations],
             "reason": reason,
+            **({"local": True} if local else {}),
         }
         _trace(configurable).verification({**check, "draft": pending.text})
         writer({"kind": "verification", **check})

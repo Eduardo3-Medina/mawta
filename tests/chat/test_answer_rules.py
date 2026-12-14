@@ -114,6 +114,11 @@ def test_invented_level_words_and_judgements_of_people():
     assert judgements("Matemática bajó; conviene revisar.") == []
     assert numbered_people("1. Brenda Quispe\n2. Kevin Huamaní")
     assert not numbered_people("1. Revisar la cobertura de evidencias")
+    # In bold or italics, and surname first with a comma (acl-quispe).
+    assert numbered_people("1. **Quispe Apaza, Yolanda Cristina** – 2do B de secundaria")
+    assert numbered_people("2) *Ana Ruiz*")
+    assert numbered_people("1. __Brenda Quispe__")
+    assert not numbered_people("1. **Reunión con el área de Ciencias Sociales**")
 
 
 def test_the_checks_keep_their_details():

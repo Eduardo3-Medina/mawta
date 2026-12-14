@@ -150,14 +150,19 @@ refused) as `pending_answer` instead of streaming it. The verifier node reads th
 results and the director's messages from the state (which is never compacted; the compaction is
 only the model's view), plus the calendar anchor, and:
 - when the draft breaks no rule, emits it and appends it to the history: no extra call;
+- when its only broken rule is a numbered list of people, turns every numbered line into a
+  bullet in Python (`unnumber_lists`) and, if that passes, emits it as `repaired` with `local`
+  set: no extra call;
 - when it breaks one, before any repair and with a model call left (`CHAT_MAX_MODEL_CALLS`),
   sends the agent back for one repair: the model reads its draft and, as a user message (Qwen's
   templates reject a system message after the first), «Automatic review (not from the
   director):» followed by an English instruction that names what broke (up to 8 of the numbers,
   the table's first line, the numbered line, the judgements or the level words) and ends with
-  «Do not call tools. Reply with the whole corrected answer in Spanish, with no preamble.». The
-  repair call has no tools and the same system prompt, and the status says «Revisando la
-  respuesta…». Its answer is verified again;
+  «Do not call tools. Reply with the whole corrected answer in Spanish, with no preamble: only
+  the answer the director reads, not the draft and not what changed.». The repair call has no
+  tools and the same system prompt, and the status says «Revisando la respuesta…». A repair that
+  still repeats its draft and appends a «Corrección:» section is cut to the corrected answer
+  (`strip_correction_preamble`). Its answer is verified again;
 - otherwise emits the draft anyway and records it as unresolved: `sin_presupuesto` (no model
   call left), `sigue_fallando` (the repair still breaks a rule) or `repair_error` (the repair
   call failed; `repair_length`, `repair_content_filter`, `repair_vacia` or `repair_tool_calls`
@@ -170,8 +175,8 @@ the verifier. `pending_answer` and `repair_note` are LangGraph `UntrackedValue` 
 they nor their writes are ever saved in a checkpoint, and only the verifier appends the final
 answer to `messages`, so no checkpoint, no history and no later question sees a rejected draft.
 `repair_attempts` (0 or 1) is reset with every question. Each verdict streams a `verification`
-chunk (`attempt`, `outcome`: `passed`, `repairing`, `repaired` or `unresolved`, `violations` and
-`reason`) that the route ignores: protocol v1 does not change, and the director only ever reads the
+chunk (`attempt`, `outcome`: `passed`, `repairing_locally`, `repairing`, `repaired` or
+`unresolved`, `violations` and `reason`) that the route ignores: protocol v1 does not change, and the director only ever reads the
 emitted answer.
 
 ## Where its limits are enforced

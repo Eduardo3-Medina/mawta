@@ -9,9 +9,13 @@ wrap, so the chat and the evaluation never disagree on what breaks one. Unasked 
 not checked here: whether the director asked for them is a judgement, not a rule of the text.
 
 The graph (chat/graph.py) holds the final draft, verifies it, and when it breaks a rule asks the
-model once for the whole corrected answer with the instruction correction() writes.
+model once for the whole corrected answer with the instruction correction() writes. Two fixes need
+no model: a numbered list of people becomes a bulleted one (unnumber_lists), and a repair that
+keeps its draft and appends a «Corrección:» section is cut to the corrected answer
+(strip_correction_preamble).
 """
 
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -30,7 +34,25 @@ Rule = Literal["numeros", "tabla", "lista_de_personas", "juicio", "nombres_de_ni
 # The numbers a correction names; the rest are counted.
 MAX_LISTED_NUMBERS = 8
 
-CLOSING = "Do not call tools. Reply with the whole corrected answer in Spanish, with no preamble."
+CLOSING = (
+    "Do not call tools. Reply with the whole corrected answer in Spanish, with no preamble: "
+    "only the answer the director reads, not the draft and not what changed."
+)
+
+# A numbered list line: "1. ", "2) ", with its indentation.
+_NUMBERED_LINE = re.compile(r"(?m)^([ \t]*)\d+[.)][ \t]+")
+# The start of a correction section a repair appended to its draft: "---" then "**Corrección:**",
+# or a line "Respuesta corregida:".
+_CORRECTION = re.compile(
+    r"(?im)^[ \t]*(?:[-*_]{3,}[ \t]*\n\s*)?(?:\*\*|__|\*)?[ \t]*"
+    r"(?:correcci[oó]n|respuesta corregida|versi[oó]n corregida)[ \t]*(?:\*\*|__|\*)?[ \t]*:"
+    r"[ \t]*(?:\*\*|__|\*)?"
+)
+# Where the corrected answer starts after the explanation: "Lo corrijo así:".
+_REDONE = re.compile(
+    r"(?i)(?:lo corrijo así|la corrijo así|queda así|respuesta corregida|versión corregida)"
+    r"[ \t]*:?[ \t]*(?:\*\*|__)?[ \t]*:?[ \t]*\n"
+)
 
 
 @dataclass(frozen=True)
@@ -86,6 +108,32 @@ def verify_answer(text: str, *, results: Iterable[str], sources: Iterable[str]) 
     if words:
         found.append(Violation("nombres_de_nivel", tuple(words)))
     return found
+
+
+def unnumber_lists(text: str) -> str:
+    """The text with every numbered list line made a bullet ("1. Ana Ruiz" → "- Ana Ruiz"): the
+    fix for lista_de_personas that needs no model."""
+    return _NUMBERED_LINE.sub(r"\1- ", text)
+
+
+def strip_correction_preamble(text: str) -> str:
+    """A repair's answer without the draft and the explanation it kept before the corrected
+    answer ("<draft> --- **Corrección:** <why>. Lo corrijo así: <answer>" → "<answer>"). The
+    text as it is when it has no correction section, or when nothing would be left after it."""
+    m = _CORRECTION.search(text)
+    if m is None:
+        return text
+    tail = text[m.end() :]
+    first_line, _, after = tail.partition("\n")
+    if not first_line.strip():
+        kept = after
+    elif (redone := _REDONE.search(tail)) is not None:
+        kept = tail[redone.end() :]
+    else:
+        parts = re.split(r"\n\s*\n", tail.strip(), maxsplit=1)
+        kept = parts[1] if len(parts) == 2 else ""
+    kept = kept.strip()
+    return kept or text
 
 
 def _quoted(items: Iterable[str]) -> str:

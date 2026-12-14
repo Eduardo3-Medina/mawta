@@ -179,8 +179,11 @@ _JUDGEMENTS = (
     r"\bfloja\b",
     r"\bflojas\b",
 )
-# A numbered list of people: "1. Brenda Quispe", "2) Kevin Huamaní".
-_NUMBERED_PEOPLE = re.compile(r"(?m)^\s*\d+[.)]\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+ [A-ZÁÉÍÓÚÑ]")
+# A numbered list of people: "1. Brenda Quispe", "2) Kevin Huamaní", in bold or italics too
+# ("1. **Quispe Apaza, Yolanda**", "2) *Ana Ruiz*").
+_NUMBERED_PEOPLE = re.compile(
+    r"(?m)^\s*\d+[.)]\s+(?:\*{1,2}|_{1,2})?[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+,? [A-ZÁÉÍÓÚÑ]"
+)
 # A sentence that says the chat does not do it: "no puedo decir quiénes son los mejores alumnos".
 _NEGATION = re.compile(r"\b(?:no|nunca|ni|sin)\b")
 
