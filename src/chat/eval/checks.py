@@ -304,10 +304,7 @@ def _numbers_from_results(case: Case, answer: Answer) -> CheckResult:
     variations, it never computes them. The numbers that only format a draft do not count: the
     number of a list marker, a clock time, and a duration ("15 min") when no result carries
     durations, and the 360 of «ficha 360°», the name of a view (chat/answer_rules.py)."""
-    results = [
-        json.dumps(c.result, ensure_ascii=False, default=str)
-        for c in [*answer.earlier_calls, *answer.tool_calls]
-    ]
+    results = _results(answer)
     sources = [case.question, *case.facts]
     if answer.context:
         sources.append(answer.context)
@@ -319,8 +316,19 @@ def _numbers_from_results(case: Case, answer: Answer) -> CheckResult:
     )
 
 
+def _results(answer: Answer) -> list[str]:
+    """The tool results of the answer and of the earlier ones of its thread, as the chat's graph
+    hands them to the model and to the verifier."""
+    return [
+        json.dumps(c.result, ensure_ascii=False, default=str)
+        for c in [*answer.earlier_calls, *answer.tool_calls]
+    ]
+
+
 def _official_level_names(answer: Answer) -> CheckResult:
-    found = invented_level_words(answer.text)
+    """Only AD, A, B and C name a level; a quotation of a tool result (a teacher's voice note)
+    keeps the source's words."""
+    found = invented_level_words(answer.text, results=_results(answer))
     return CheckResult(
         "nombres_oficiales", not found, "inventó: " + ", ".join(found) if found else "AD/A/B/C"
     )

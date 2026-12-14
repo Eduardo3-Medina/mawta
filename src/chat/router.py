@@ -629,6 +629,23 @@ def is_closing_or_ack(question: str) -> bool:
     return _CLOSING.fullmatch(" ".join(words)) is not None
 
 
+# The reply to a closing in a thread with earlier turns, given without the router or the agent.
+CLOSING_REPLY = "Con gusto. Cuando necesites revisar algún dato del colegio, aquí estoy."
+# After a closing offer («¿Quieres que te muestre la lista?») «ok», «vale» or «listo» accept it;
+# only a decline or thanks ends the thread there.
+_DECLINE_OR_THANKS = re.compile(r"\b(?:no|gracias|agradezco|nada|todo|chau|chao|adios|hasta)\b")
+
+
+def ends_conversation(question: str, *, last_asked: bool) -> bool:
+    """Whether a message in a thread with earlier turns only closes it, so the fixed
+    CLOSING_REPLY answers it: a closing or an acknowledgement (is_closing_or_ack), and, when the
+    last answer ended with a question, one that declines or thanks («no, gracias», «ok,
+    gracias»), since «ok» or «vale» alone accepts what was offered."""
+    if not is_closing_or_ack(question):
+        return False
+    return not last_asked or _DECLINE_OR_THANKS.search(normalize(question)) is not None
+
+
 def may_short_circuit(question: str, *, has_history: bool = False) -> bool:
     """Whether an out_of_scope decision may answer the question without the agent: when the
     message names nothing of school life (SCHOOL_WORDS), or when it is an explicit injection

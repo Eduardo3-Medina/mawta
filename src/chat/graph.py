@@ -66,8 +66,10 @@ from chat.llm import LLM, ModelTurn
 from chat.prompt import SchoolContext, build_system_prompt
 from chat.router import (
     BASE_TOOLS,
+    CLOSING_REPLY,
     RouteDecision,
     Router,
+    ends_conversation,
     fallback_reason,
     last_assistant_asked,
     last_turn_clarified,
@@ -88,7 +90,13 @@ from chat.tools import (
 from chat.tools.resolve import drop_unsaid_stage
 from chat.tools.scope import NO_TOOL_TOOL, OUT_OF_SCOPE, OUT_OF_SCOPE_TOOL
 from chat.tracing import QuestionTrace, no_question
-from chat.verifier import answer_sources, correction, verify_answer
+from chat.verifier import (
+    answer_sources,
+    correction,
+    strip_correction_preamble,
+    unnumber_lists,
+    verify_answer,
+)
 
 log = logging.getLogger(__name__)
 
@@ -268,6 +276,29 @@ def build_graph(
             asks_suggestions=route.get("asks_suggestions"),
         )
 
+    def close_conversation(question: str, recent: str, trace: QuestionTrace) -> dict[str, Any]:
+        """A closing («no, gracias», «listo») in a thread with earlier turns: the fixed
+        CLOSING_REPLY, with no router, agent or tool call."""
+        writer = get_stream_writer()
+        route = {
+            **RouteDecision(routes=(), response_mode=None, asks_suggestions=None).as_dict(),
+            "tools": [],
+            "full_set": None,
+            "short_circuit": True,
+            "closing": True,
+            "widened": False,
+        }
+        with trace.router(question, recent) as span:
+            span.result(route)
+        writer({"kind": "route", **route})
+        writer({"kind": "text", "delta": CLOSING_REPLY})
+        return {
+            "messages": [{"role": "assistant", "content": CLOSING_REPLY}],
+            "stop_reason": "cierre",
+            "route": route,
+            "tool_names": [],
+        }
+
     async def route_question(state: ChatState, config: RunnableConfig) -> dict[str, Any]:
         assert router is not None
         writer = get_stream_writer()
@@ -277,11 +308,13 @@ def build_graph(
         # Sanitized with the question, so an unanswered question of a failed turn is dropped.
         history = sanitize_messages(state["messages"])[:-1]
         recent = recent_turns(history)
-        # Any closing question (a clarification or an offer) vetoes the out-of-scope shortcut,
-        # and so does a closing («no, gracias») after any earlier turn; only a real
+        # A closing («no, gracias») after any earlier turn gets the fixed reply. Any closing
+        # question (a clarification or an offer) vetoes the out-of-scope shortcut; only a real
         # clarification carries the earlier turn's tools over.
         last_asked = last_assistant_asked(history)
         clarified = last_turn_clarified(history)
+        if history and ends_conversation(question, last_asked=last_asked):
+            return close_conversation(question, recent, trace)
         started = time.monotonic()
         with trace.router(question, recent) as span:
             try:
@@ -312,6 +345,7 @@ def build_graph(
                 "tools": tool_names,
                 "full_set": full_set,
                 "short_circuit": short_circuit,
+                "closing": False,
                 "widened": False,
             }
             span.result(route)
@@ -480,7 +514,13 @@ def build_graph(
             log.warning("the repair of a draft ended %s: the draft goes out as it was", failure)
             fixed = dataclasses.replace(pending, repair_failure=failure)
         else:
-            fixed = PendingAnswer(turn.message, "".join(collect), turn.stop_reason)
+            # A repair that kept its draft and appended «Corrección: …» goes out as the
+            # corrected answer only.
+            text = strip_correction_preamble("".join(collect))
+            message = (
+                turn.message if text == "".join(collect) else {**turn.message, "content": text}
+            )
+            fixed = PendingAnswer(message, text, turn.stop_reason)
         return {
             "pending_answer": fixed,
             "repair_note": None,
@@ -498,9 +538,26 @@ def build_graph(
         attempt = state.get("repair_attempts") or 0
         results, sources = answer_sources(state["messages"], configurable.get("school"))
         violations = verify_answer(pending.text, results=results, sources=sources)
+        local = False
+        if violations and all(v.rule == "lista_de_personas" for v in violations):
+            # A numbered list of people is fixed without the model: its lines become bullets.
+            text = unnumber_lists(pending.text)
+            if not verify_answer(text, results=results, sources=sources):
+                first = {
+                    "attempt": attempt,
+                    "outcome": "repairing_locally",
+                    "violations": [v.as_dict() for v in violations],
+                    "reason": None,
+                }
+                _trace(configurable).verification({**first, "draft": pending.text})
+                writer({"kind": "verification", **first})
+                message = {**pending.message, "content": text}
+                pending = dataclasses.replace(pending, message=message, text=text)
+                violations = []
+                local = True
         reason: str | None = None
         if not violations:
-            outcome = "repaired" if attempt else "passed"
+            outcome = "repaired" if attempt or local else "passed"
         elif attempt == 0 and state["model_calls"] < max_model_calls:
             outcome = "repairing"
         else:
@@ -511,6 +568,7 @@ def build_graph(
             "outcome": outcome,
             "violations": [v.as_dict() for v in violations],
             "reason": reason,
+            **({"local": True} if local else {}),
         }
         _trace(configurable).verification({**check, "draft": pending.text})
         writer({"kind": "verification", **check})
@@ -685,7 +743,7 @@ def build_graph(
         return "__end__" if state["stop_reason"] == "fuera_de_alcance" else "agent"
 
     def after_router(state: ChatState) -> Literal["agent", "__end__"]:
-        return "__end__" if state["stop_reason"] == "fuera_de_alcance" else "agent"
+        return "__end__" if state["stop_reason"] in ("fuera_de_alcance", "cierre") else "agent"
 
     graph = StateGraph(ChatState)
     # LangGraph's own signatures leave some generics unresolved (CachePolicy,

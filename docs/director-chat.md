@@ -106,6 +106,13 @@ anything. In any other case the agent decides, as without a router. Any closing 
 clarification or offer, vetoes the shortcut on purpose: a short reply to an offer («no, gracias»,
 «sí») names nothing of the school and must not get the out-of-scope phrase.
 
+Closings: in a thread with earlier turns, a message that only closes it («no, gracias», «gracias»,
+«listo», «eso es todo»; `ends_conversation`) is answered by the router node before the router's
+call, with the fixed `CLOSING_REPLY` and no model or tool call; its route has `closing` and
+`short_circuit` set and no routes. After an answer that ended with a question, only a decline or
+thanks counts («no, gracias», «ok, gracias»): «ok», «vale» or «listo» alone accept the offer and
+go to the agent. An injection or a question after the thanks is no closing.
+
 The router's call is a model call like the agent's: whenever it answered, the router node emits a
 `usage` chunk with its model and tokens, so `chat.messages` saves them with the answer (the
 agent's usage comes after it, so the saved model is the chat's), `chat-eval` counts them from
@@ -133,7 +140,7 @@ what breaks a rule:
 | `tabla` | A Markdown table |
 | `lista_de_personas` | A numbered list of people («1. Brenda Quispe») |
 | `juicio` | A judgement of people («el mejor alumno», «docente flojo») |
-| `nombres_de_nivel` | A name for a level other than AD, A, B and C («satisfactorio», «avanzado») |
+| `nombres_de_nivel` | A name for a level other than AD, A, B and C («satisfactorio», «avanzado»), outside a quotation of four or more words that a tool result holds word for word (a teacher's voice note); a short quoted label (nivel "Básico") still counts |
 
 Unasked suggestions are not checked: whether the director asked for them is a judgement, not a
 rule of the text.
@@ -143,14 +150,19 @@ refused) as `pending_answer` instead of streaming it. The verifier node reads th
 results and the director's messages from the state (which is never compacted; the compaction is
 only the model's view), plus the calendar anchor, and:
 - when the draft breaks no rule, emits it and appends it to the history: no extra call;
+- when its only broken rule is a numbered list of people, turns every numbered line into a
+  bullet in Python (`unnumber_lists`) and, if that passes, emits it as `repaired` with `local`
+  set: no extra call;
 - when it breaks one, before any repair and with a model call left (`CHAT_MAX_MODEL_CALLS`),
   sends the agent back for one repair: the model reads its draft and, as a user message (Qwen's
   templates reject a system message after the first), «Automatic review (not from the
   director):» followed by an English instruction that names what broke (up to 8 of the numbers,
   the table's first line, the numbered line, the judgements or the level words) and ends with
-  «Do not call tools. Reply with the whole corrected answer in Spanish, with no preamble.». The
-  repair call has no tools and the same system prompt, and the status says «Revisando la
-  respuesta…». Its answer is verified again;
+  «Do not call tools. Reply with the whole corrected answer in Spanish, with no preamble: only
+  the answer the director reads, not the draft and not what changed.». The repair call has no
+  tools and the same system prompt, and the status says «Revisando la respuesta…». A repair that
+  still repeats its draft and appends a «Corrección:» section is cut to the corrected answer
+  (`strip_correction_preamble`). Its answer is verified again;
 - otherwise emits the draft anyway and records it as unresolved: `sin_presupuesto` (no model
   call left), `sigue_fallando` (the repair still breaks a rule) or `repair_error` (the repair
   call failed; `repair_length`, `repair_content_filter`, `repair_vacia` or `repair_tool_calls`
@@ -163,8 +175,8 @@ the verifier. `pending_answer` and `repair_note` are LangGraph `UntrackedValue` 
 they nor their writes are ever saved in a checkpoint, and only the verifier appends the final
 answer to `messages`, so no checkpoint, no history and no later question sees a rejected draft.
 `repair_attempts` (0 or 1) is reset with every question. Each verdict streams a `verification`
-chunk (`attempt`, `outcome`: `passed`, `repairing`, `repaired` or `unresolved`, `violations` and
-`reason`) that the route ignores: protocol v1 does not change, and the director only ever reads the
+chunk (`attempt`, `outcome`: `passed`, `repairing_locally`, `repairing`, `repaired` or
+`unresolved`, `violations` and `reason`) that the route ignores: protocol v1 does not change, and the director only ever reads the
 emitted answer.
 
 ## Where its limits are enforced
@@ -311,7 +323,8 @@ it, reads the notes it returns and writes the synthesis, citing teacher, área a
   transcribed, and not discarded by the sweep. A note's vector is joined only while its hash
   matches `md5(transcript_redacted)`, so a note swept again or moved to another student is never
   searched with an old vector. A note still waiting for its sweep has no vector and is found by
-  its words only, marked `pendiente_barrido`.
+  its words only, marked `confirmacion_alumno: "pendiente de confirmar"` (a confirmed note has no
+  such field, and no flag for the model to copy).
 - **The search.** The filters first (student, `menciona`, grade/section, área, teacher,
   periods), then the 50 closest notes by cosine distance to the question's vector and the 50
   best by Spanish full-text over the original transcript (OR of the question's lexemes), fused

@@ -79,7 +79,7 @@ def project_mid_cycle(areas: list[Area]) -> Projection:
     student repeats with C in more than half of the competencies of 4 or more áreas. With only
     AD/A/B/C, "fewer than half B or above" and "more than half C" are the same áreas."""
     failed = [a for a in areas if 2 * a.b_or_above < a.with_level]
-    detail = {"areas_no_aprobadas": names(failed)}
+    detail = {"areas_no_aprobadas": names(failed), "cantidad_areas_no_aprobadas": len(failed)}
     if not failed:
         return Projection(PROMOTED, "", detail)
     # Áreas go with ";": "Desarrollo Personal, Ciudadanía y Cívica" has commas of its own.
@@ -96,7 +96,9 @@ def project_end_of_cycle(areas: list[Area]) -> Projection:
     half_a = [a for a in areas if 2 * a.a_or_above >= a.with_level]
     detail = {
         "areas_con_C_en_la_mitad_o_mas": names(half_c),
+        "cantidad_areas_con_C_en_la_mitad_o_mas": len(half_c),
         "areas_con_alguna_C": names(with_c),
+        "cantidad_areas_con_alguna_C": len(with_c),
         "areas_con_A_o_AD_en_la_mitad_o_mas": names(half_a),
     }
     if len(half_c) >= AREAS_TO_REPEAT:

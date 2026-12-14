@@ -192,6 +192,7 @@ def students_by_group(rows: list[dict[str, Any]]) -> dict[str, Any]:
         out["alumnos_por_nivel_educativo"] = {k: len(v) for k, v in stages.items()}
     if len(sections) > 1:
         out["alumnos_por_seccion"] = {k: len(v) for k, v in sections.items()}
+        out["cantidad_secciones"] = len(sections)
     return out
 
 

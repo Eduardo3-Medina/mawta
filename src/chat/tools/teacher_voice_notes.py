@@ -7,7 +7,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from chat.tools import blocks, resolve
+from chat.tools import blocks, levels, resolve
 from chat.tools.base import (
     MOSTRAR_BLOQUE,
     Args,
@@ -21,13 +21,23 @@ from chat.tools.base import (
 )
 from mawta_schema import api_views as v
 
+
+def unconfirmed(attribution_status: str | None) -> dict[str, str]:
+    """A note the name sweep has not attributed yet says so in words, with no flag to copy."""
+    return {"confirmacion_alumno": UNCONFIRMED} if attribution_status == "pending" else {}
+
+
+UNCONFIRMED = "pendiente de confirmar"
+# Attribution statuses of a note the name sweep tied to its student.
+ATTRIBUTED = ("ok", "confirmed", "reassigned")
+
 RULE = (
     "Se consideran docentes activos y sus notas de voz registradas en el alcance indicado "
     "(año activo, periodo o últimos N días). Los docentes se listan en orden alfabético, nunca "
     "por ranking. Cuando se solicitan transcripciones o un alumno específico, se devuelven todas "
     "las notas con su transcripción completa y su periodo, en orden cronológico, salvo las que el "
-    "barrido de nombres descartó por ser de otro alumno o ilegibles. Las marcadas "
-    "pendiente_barrido aún no tienen confirmado a qué alumno pertenecen."
+    "barrido de nombres descartó por ser de otro alumno o ilegibles. Una nota marcada «pendiente "
+    "de confirmar» aún no tiene confirmado a qué alumno pertenece: si la usas, avisa que no está confirmada."
 )
 
 
@@ -156,8 +166,7 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
                 "area": n["subject_name"],
                 "duracion_seg": round(int(n["duration_ms"] or 0) / 1000.0, 1),
                 "estado_transcripcion": n["transcription_status"],
-                "estado_atribucion": n["attribution_status"],
-                "pendiente_barrido": n["attribution_status"] == "pending",
+                **unconfirmed(n["attribution_status"]),
                 "transcripcion": n["transcript"],
             }
             for n in notes
@@ -244,6 +253,8 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
     for n in notes:
         notes_by_teacher.setdefault(n["teacher_id"], []).append(n)
 
+    all_attributed = sum(1 for n in notes if n["attribution_status"] in ATTRIBUTED)
+    all_pending = sum(1 for n in notes if n["attribution_status"] == "pending")
     summary_rows: list[dict[str, Any]] = []
     without_notes: list[str] = []
     with_notes_count = 0
@@ -260,9 +271,7 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
             (n["recorded_at"] for n in t_notes if n["recorded_at"] is not None), default=None
         )
         dur_min = round(sum(int(n["duration_ms"] or 0) for n in t_notes) / 60000.0, 1)
-        attributed = sum(
-            1 for n in t_notes if n["attribution_status"] in ("ok", "confirmed", "reassigned")
-        )
+        attributed = sum(1 for n in t_notes if n["attribution_status"] in ATTRIBUTED)
         pending_attr = sum(1 for n in t_notes if n["attribution_status"] == "pending")
         summary_rows.append(
             {
@@ -290,6 +299,11 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
             "docentes_sin_notas": len(without_notes),
             "total_notas": len(notes),
             "duracion_total_min": total_duration_min,
+            # Summed here so the model never adds up the teachers' rows.
+            "notas_atribuidas": all_attributed,
+            "porcentaje_atribuidas": levels.percent(all_attributed, len(notes)),
+            "notas_pendientes_atribucion": all_pending,
+            "porcentaje_pendientes_atribucion": levels.percent(all_pending, len(notes)),
         },
         "lista_sin_notas": without_notes,
         **rows_for_model(summary_rows),
@@ -338,7 +352,7 @@ TOOL = Tool(
             "window.",
             kind="integer",
         ),
-        "area": Param("Área, only when the director named one. Empty = every área."),
+        "area": Param(resolve.AREA_HINT),
         "solo_sin_notas": Param(
             "true to return only active teachers with zero voice notes in the window.",
             kind="boolean",

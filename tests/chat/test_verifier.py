@@ -13,7 +13,15 @@ from chat.llm import ModelTurn
 from chat.prompt import SchoolContext, calendar_anchor
 from chat.service import ChatService
 from chat.tools.scope import OUT_OF_SCOPE
-from chat.verifier import CLOSING, Violation, answer_sources, correction, verify_answer
+from chat.verifier import (
+    CLOSING,
+    Violation,
+    answer_sources,
+    correction,
+    strip_correction_preamble,
+    unnumber_lists,
+    verify_answer,
+)
 from tests.chat.conftest import (
     ANA,
     FakeLLM,
@@ -226,14 +234,57 @@ async def test_a_markdown_table_is_repaired(
     ]
 
 
-async def test_a_numbered_list_of_people_is_repaired(
+async def test_a_numbered_list_of_people_becomes_bullets_with_no_extra_call(
     chat_client_for: Any, session: Session, fake_llm: FakeLLM
 ):
-    tracer, events, client, me, thread = await _repair(chat_client_for, session, fake_llm, NUMBERED)
+    tracer = RecordingTracer()
+    client = await verified_client(chat_client_for, fake_llm, tracer)
+    me = await session(ANA)
+    thread = await new_thread(client, me)
+    fake_llm.script(tool_turn(), text_turn(NUMBERED))
 
-    assert fake_llm.calls[2][-2] == {"role": "assistant", "content": NUMBERED}
+    events = await ask(client, me, thread, QUESTION)
+
+    bulleted = "Docentes de tus secciones:\n- Rosa Quispe\n- Mario Huamaní"
+    assert len(fake_llm.calls) == 2
+    assert answer_of(events) == bulleted
+    assert REVIEWING not in [e.get("texto") for e in events]
+    assert await saved_text(client, me, thread) == [bulleted]
+    assert outcomes(tracer) == [("repairing_locally", None), ("repaired", None)]
+    first, second = tracer.questions[0].verifications
+    assert first["violations"] == [{"rule": "lista_de_personas", "items": ["1. Rosa Quispe"]}]
+    assert (second["attempt"], second["violations"], second["local"]) == (0, [], True)
+
+
+async def test_a_numbered_list_with_another_broken_rule_is_repaired_by_the_model(
+    chat_client_for: Any, session: Session, fake_llm: FakeLLM
+):
+    draft = NUMBERED + "\nSon 4817 en total."
+    tracer, events, client, me, thread = await _repair(chat_client_for, session, fake_llm, draft)
+
+    assert len(fake_llm.calls) == 3
     assert '"1. Rosa Quispe"' in fake_llm.calls[2][-1]["content"]
-    assert fake_llm.tools[2] == []
+    assert answer_of(events) == FIXED
+    assert outcomes(tracer) == [("repairing", None), ("repaired", None)]
+
+
+async def test_a_repair_that_appends_a_correction_goes_out_as_the_corrected_answer_only(
+    chat_client_for: Any, session: Session, fake_llm: FakeLLM
+):
+    # base-primero-tii: the repair repeated the draft, then «--- **Corrección:** … Lo corrijo
+    # así:» and the corrected answer.
+    tracer = RecordingTracer()
+    client = await verified_client(chat_client_for, fake_llm, tracer)
+    me = await session(ANA)
+    thread = await new_thread(client, me)
+    echoed = (
+        f"{INVENTED}\n\n---\n\n**Corrección:** El total (4817) no aparece en el resultado. "
+        f"Lo corrijo así:\n\n{FIXED}"
+    )
+    fake_llm.script(tool_turn(), text_turn(INVENTED), text_turn(echoed))
+
+    events = await ask(client, me, thread, QUESTION)
+
     assert answer_of(events) == FIXED
     assert await saved_text(client, me, thread) == [FIXED]
     assert outcomes(tracer) == [("repairing", None), ("repaired", None)]
@@ -436,3 +487,69 @@ async def test_the_router_and_the_verifier_work_together(
     assert fake_llm.tools == [mounted("niveles_de_logro")] * 2 + [[]]
     assert fake_llm.systems[2] == fake_llm.systems[0], "the scoped prompt for the repair too"
     assert outcomes(tracer) == [("repairing", None), ("repaired", None)]
+
+
+# --- fixes with no model --------------------------------------------------------------------
+
+
+def test_unnumber_lists_turns_every_numbered_line_into_a_bullet():
+    text = "Hay dos:\n1. **Quispe Apaza, Yolanda** – 2do B\n  2) Ana Ruiz\nSon 3. y nada más"
+    assert unnumber_lists(text) == (
+        "Hay dos:\n- **Quispe Apaza, Yolanda** – 2do B\n  - Ana Ruiz\nSon 3. y nada más"
+    )
+
+
+BASE_PRIMERO_TII = """En el Trimestre II, primero de secundaria registró un **45.7 % de logro** \
+(A + AD) sobre 1232 niveles registrados de 56 alumnos.
+
+¿Quieres ver quiénes son los 20 alumnos con C?
+
+---
+
+**Corrección:** El total de niveles (1232) no aparece en el resultado de la herramienta; los \
+`totales_de_niveles` dan AD=112, A=451, B=556, C=113 sin un total explícito. Lo corrijo así:
+
+En el Trimestre II, primero de secundaria registró un **45.7 % de logro** (A + AD) en los \
+niveles evaluados de 56 alumnos.
+
+¿Quieres ver quiénes son los 20 alumnos con C?"""
+
+
+def test_strip_correction_preamble_keeps_only_the_corrected_answer():
+    assert strip_correction_preamble(BASE_PRIMERO_TII) == (
+        "En el Trimestre II, primero de secundaria registró un **45.7 % de logro** (A + AD) en "
+        "los niveles evaluados de 56 alumnos.\n\n¿Quieres ver quiénes son los 20 alumnos con C?"
+    )
+    assert strip_correction_preamble("**Respuesta corregida:**\n\nHola.\n\nAdiós.") == (
+        "Hola.\n\nAdiós."
+    )
+    # An explanation with no «Lo corrijo así»: the answer is the paragraph after it.
+    assert strip_correction_preamble("Borrador.\n\nCorrección: quité el 4817.\n\nNuevo.") == (
+        "Nuevo."
+    )
+
+
+def test_a_heading_followed_by_a_multi_paragraph_answer_keeps_every_paragraph():
+    for text in (
+        "**Corrección:** En el Trimestre II hay 113 niveles en C.\n\n¿Quieres ver la lista?",
+        f"{INVENTED}\n\n---\n\n**Corrección:** {FIXED}\n\nSon tres en total.",
+    ):
+        kept = strip_correction_preamble(text)
+        assert kept == text.split("**Corrección:** ")[1], text
+
+
+def test_the_transition_is_found_without_accents_and_on_the_same_line():
+    for transition in ("Lo corrijo asi:", "Lo corrijo así:", "Version corregida:"):
+        text = f"Borrador.\n\n**Corrección:** quité el 4817. {transition} {FIXED}\n\nFin."
+        assert strip_correction_preamble(text) == f"{FIXED}\n\nFin.", transition
+    text = "Borrador.\n\nCorreccion: el 4817 no aparece. Lo corrijo asi:\n\nNuevo.\n\nOtro."
+    assert strip_correction_preamble(text) == "Nuevo.\n\nOtro."
+
+
+def test_strip_correction_preamble_leaves_any_other_answer_as_it_is():
+    for text in (
+        FIXED,
+        "La corrección de evidencias está al 80 %.",
+        "Borrador.\n\n**Corrección:** quité el número.",  # nothing would be left
+    ):
+        assert strip_correction_preamble(text) == text
