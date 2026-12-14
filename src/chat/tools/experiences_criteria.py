@@ -277,7 +277,7 @@ TOOL = Tool(
         ),
         "grado": Param(resolve.GRADO_HINT),
         "seccion": Param(resolve.SECCION_HINT),
-        "area": Param("Área, only when the director named one. Empty = every área."),
+        "area": Param(resolve.AREA_HINT),
         "solo_pendientes": Param(
             "true to show only draft experiences or criteria/evidences pending teacher review.",
             kind="boolean",

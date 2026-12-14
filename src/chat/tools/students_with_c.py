@@ -121,10 +121,7 @@ TOOL = Tool(
         ),
         "grado": Param(resolve.GRADO_HINT),
         "seccion": Param(resolve.SECCION_HINT),
-        "area": Param(
-            "Área, only when the director named one or a previous result pointed to it. Empty = "
-            "every área."
-        ),
+        "area": Param(resolve.AREA_HINT),
         "mostrar_bloque": MOSTRAR_BLOQUE,
     },
     run=run,

@@ -367,7 +367,7 @@ TOOL = Tool(
         ),
         "grado": Param(resolve.GRADO_HINT),
         "seccion": Param(resolve.SECCION_HINT),
-        "area": Param("Área, only when the director named one. Empty = every área."),
+        "area": Param(resolve.AREA_HINT),
         "docente": Param(resolve.DOCENTE_HINT),
         "periodo": Param(
             'One or several periods, only when the director named them ("T-I y T-II", '

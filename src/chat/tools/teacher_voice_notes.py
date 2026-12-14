@@ -345,7 +345,7 @@ TOOL = Tool(
             "window.",
             kind="integer",
         ),
-        "area": Param("Área, only when the director named one. Empty = every área."),
+        "area": Param(resolve.AREA_HINT),
         "solo_sin_notas": Param(
             "true to return only active teachers with zero voice notes in the window.",
             kind="boolean",

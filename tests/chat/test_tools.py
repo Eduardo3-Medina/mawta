@@ -1038,3 +1038,22 @@ def test_a_stage_the_director_did_not_name_is_dropped_from_the_arguments():
     assert drop_unsaid_stage(sent, "¿Cuántos C hay en 1B de secundaria?") == sent
     assert drop_unsaid_stage({"periodo": "T-II"}, "¿Y en el T-II?") == {"periodo": "T-II"}
     assert drop_unsaid_stage(None, "1B") is None
+
+
+def test_the_level_tools_name_the_areas_with_ingles_as_one_of_its_own():
+    from chat.tools.resolve import AREA_HINT
+
+    assert "Inglés (an área of its own)" in AREA_HINT
+    for name in (
+        "resumen_de_niveles",
+        "alumnos_con_c",
+        "riesgo_por_competencia",
+        "comparar_periodos",
+        "evolucion_temporal",
+        "cobertura_de_evaluaciones",
+        "avance_de_planificacion",
+        "experiencias_y_criterios",
+        "notas_de_voz_docentes",
+        "buscar_en_notas_de_voz",
+    ):
+        assert REGISTRY[name].params["area"].description == AREA_HINT, name
