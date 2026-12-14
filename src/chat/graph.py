@@ -66,8 +66,10 @@ from chat.llm import LLM, ModelTurn
 from chat.prompt import SchoolContext, build_system_prompt
 from chat.router import (
     BASE_TOOLS,
+    CLOSING_REPLY,
     RouteDecision,
     Router,
+    ends_conversation,
     fallback_reason,
     last_assistant_asked,
     last_turn_clarified,
@@ -268,6 +270,29 @@ def build_graph(
             asks_suggestions=route.get("asks_suggestions"),
         )
 
+    def close_conversation(question: str, recent: str, trace: QuestionTrace) -> dict[str, Any]:
+        """A closing («no, gracias», «listo») in a thread with earlier turns: the fixed
+        CLOSING_REPLY, with no router, agent or tool call."""
+        writer = get_stream_writer()
+        route = {
+            **RouteDecision(routes=(), response_mode=None, asks_suggestions=None).as_dict(),
+            "tools": [],
+            "full_set": None,
+            "short_circuit": True,
+            "closing": True,
+            "widened": False,
+        }
+        with trace.router(question, recent) as span:
+            span.result(route)
+        writer({"kind": "route", **route})
+        writer({"kind": "text", "delta": CLOSING_REPLY})
+        return {
+            "messages": [{"role": "assistant", "content": CLOSING_REPLY}],
+            "stop_reason": "cierre",
+            "route": route,
+            "tool_names": [],
+        }
+
     async def route_question(state: ChatState, config: RunnableConfig) -> dict[str, Any]:
         assert router is not None
         writer = get_stream_writer()
@@ -277,11 +302,13 @@ def build_graph(
         # Sanitized with the question, so an unanswered question of a failed turn is dropped.
         history = sanitize_messages(state["messages"])[:-1]
         recent = recent_turns(history)
-        # Any closing question (a clarification or an offer) vetoes the out-of-scope shortcut,
-        # and so does a closing («no, gracias») after any earlier turn; only a real
+        # A closing («no, gracias») after any earlier turn gets the fixed reply. Any closing
+        # question (a clarification or an offer) vetoes the out-of-scope shortcut; only a real
         # clarification carries the earlier turn's tools over.
         last_asked = last_assistant_asked(history)
         clarified = last_turn_clarified(history)
+        if history and ends_conversation(question, last_asked=last_asked):
+            return close_conversation(question, recent, trace)
         started = time.monotonic()
         with trace.router(question, recent) as span:
             try:
@@ -312,6 +339,7 @@ def build_graph(
                 "tools": tool_names,
                 "full_set": full_set,
                 "short_circuit": short_circuit,
+                "closing": False,
                 "widened": False,
             }
             span.result(route)
@@ -685,7 +713,7 @@ def build_graph(
         return "__end__" if state["stop_reason"] == "fuera_de_alcance" else "agent"
 
     def after_router(state: ChatState) -> Literal["agent", "__end__"]:
-        return "__end__" if state["stop_reason"] == "fuera_de_alcance" else "agent"
+        return "__end__" if state["stop_reason"] in ("fuera_de_alcance", "cierre") else "agent"
 
     graph = StateGraph(ChatState)
     # LangGraph's own signatures leave some generics unresolved (CachePolicy,

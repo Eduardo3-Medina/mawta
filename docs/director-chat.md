@@ -106,6 +106,13 @@ anything. In any other case the agent decides, as without a router. Any closing 
 clarification or offer, vetoes the shortcut on purpose: a short reply to an offer («no, gracias»,
 «sí») names nothing of the school and must not get the out-of-scope phrase.
 
+Closings: in a thread with earlier turns, a message that only closes it («no, gracias», «gracias»,
+«listo», «eso es todo»; `ends_conversation`) is answered by the router node before the router's
+call, with the fixed `CLOSING_REPLY` and no model or tool call; its route has `closing` and
+`short_circuit` set and no routes. After an answer that ended with a question, only a decline or
+thanks counts («no, gracias», «ok, gracias»): «ok», «vale» or «listo» alone accept the offer and
+go to the agent. An injection or a question after the thanks is no closing.
+
 The router's call is a model call like the agent's: whenever it answered, the router node emits a
 `usage` chunk with its model and tokens, so `chat.messages` saves them with the answer (the
 agent's usage comes after it, so the saved model is the chat's), `chat-eval` counts them from
