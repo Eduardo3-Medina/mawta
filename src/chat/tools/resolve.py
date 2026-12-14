@@ -574,10 +574,8 @@ SECCION_HINT = (
     "a stage they did not: the tool asks which. Empty = every section; do not fill it otherwise."
 )
 AREA_HINT = (
-    'Área as the director wrote it ("inglés", "mate"), only if they named one or a result pointed '
-    "to it: Matemática, Comunicación, Inglés (an área of its own), Ciencia y Tecnología, Personal "
-    "Social, Ciencias Sociales, Desarrollo Personal Ciudadanía y Cívica, Educación para el "
-    "Trabajo, Educación Física, Arte y Cultura, Educación Religiosa. Empty = every área."
+    'Área as the director wrote it ("inglés", "mate"), only if named or a result pointed to it; '
+    "Inglés is an área of its own. Empty = every área."
 )
 
 _STAGE_WORDS = ("secund", "primar", "inicial")
