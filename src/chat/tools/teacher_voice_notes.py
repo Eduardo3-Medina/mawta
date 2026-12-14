@@ -7,7 +7,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from chat.tools import blocks, resolve
+from chat.tools import blocks, levels, resolve
 from chat.tools.base import (
     MOSTRAR_BLOQUE,
     Args,
@@ -28,6 +28,8 @@ def unconfirmed(attribution_status: str | None) -> dict[str, str]:
 
 
 UNCONFIRMED = "pendiente de confirmar"
+# Attribution statuses of a note the name sweep tied to its student.
+ATTRIBUTED = ("ok", "confirmed", "reassigned")
 
 RULE = (
     "Se consideran docentes activos y sus notas de voz registradas en el alcance indicado "
@@ -251,6 +253,8 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
     for n in notes:
         notes_by_teacher.setdefault(n["teacher_id"], []).append(n)
 
+    all_attributed = sum(1 for n in notes if n["attribution_status"] in ATTRIBUTED)
+    all_pending = sum(1 for n in notes if n["attribution_status"] == "pending")
     summary_rows: list[dict[str, Any]] = []
     without_notes: list[str] = []
     with_notes_count = 0
@@ -267,9 +271,7 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
             (n["recorded_at"] for n in t_notes if n["recorded_at"] is not None), default=None
         )
         dur_min = round(sum(int(n["duration_ms"] or 0) for n in t_notes) / 60000.0, 1)
-        attributed = sum(
-            1 for n in t_notes if n["attribution_status"] in ("ok", "confirmed", "reassigned")
-        )
+        attributed = sum(1 for n in t_notes if n["attribution_status"] in ATTRIBUTED)
         pending_attr = sum(1 for n in t_notes if n["attribution_status"] == "pending")
         summary_rows.append(
             {
@@ -297,6 +299,10 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
             "docentes_sin_notas": len(without_notes),
             "total_notas": len(notes),
             "duracion_total_min": total_duration_min,
+            # Summed here so the model never adds up the teachers' rows.
+            "notas_atribuidas": all_attributed,
+            "notas_pendientes_atribucion": all_pending,
+            "porcentaje_pendientes_atribucion": levels.percent(all_pending, len(notes)),
         },
         "lista_sin_notas": without_notes,
         **rows_for_model(summary_rows),
