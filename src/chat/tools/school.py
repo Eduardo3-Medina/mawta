@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from chat.tools import blocks, resolve
-from chat.tools.base import MOSTRAR_BLOQUE, Args, Tool, ToolOutcome, fetch_rows, shown
+from chat.tools.base import MOSTRAR_BLOQUE, Args, Tool, ToolOutcome, fetch_rows, outcome_with_blocks
 from mawta_schema import api_views as v
 
 SHIFTS = {"manana": "Mañana", "tarde": "Tarde", "noche": "Noche", "completo": "Completo"}
@@ -106,7 +106,7 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
         if sections_out
         else None
     )
-    return ToolOutcome(result=result, blocks=shown(args, table))
+    return outcome_with_blocks(result, args, table)
 
 
 TOOL = Tool(

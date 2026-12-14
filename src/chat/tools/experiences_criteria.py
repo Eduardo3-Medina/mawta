@@ -16,7 +16,7 @@ from chat.tools.base import (
     Tool,
     ToolOutcome,
     fetch_rows,
-    shown,
+    outcome_with_blocks,
 )
 from mawta_schema import api_views as v
 
@@ -258,7 +258,7 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
         f"{total_borr} borradores); {total_crit} criterios ({total_crit_ok} aceptados, "
         f"{total_crit_pend} pendientes, {total_crit_mawta} propuestos por Mawta).",
     )
-    return ToolOutcome(result=result, blocks=shown(args, table if experiences else None))
+    return outcome_with_blocks(result, args, table if experiences else None)
 
 
 TOOL = Tool(

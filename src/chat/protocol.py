@@ -10,18 +10,22 @@ Streamed events:
     barras   {"titulo", "series", "resumen"?, "grupos", "nota"}
                                                horizontal single or proportional stacked bars
                                                with optional KPI summary chips
-    barras_apiladas {"titulo", "categorias", "grupos": [{"etiqueta", "valores"}], "nota"}
+    barras_apiladas {"titulo", "categorias", "grupos": [{"etiqueta", "valores"}], "total"?, "nota"}
                                                one bar per group, split into categorias
-                                               (AD, A, B, C), drawn at 100 %
-    barras_variacion {"titulo", "periodo_inicial", "periodo_final", "grupos", "total", "nota"}
+                                               (AD, A, B, C), drawn at 100 %; optional total
+                                               carries the scope-wide [AD, A, B, C] partition
+    barras_variacion {"titulo", "periodo_inicial", "periodo_final", "categorias"?, "grupos", "total", "nota"}
                                                percentage-point deltas between two periods
-                                               (A+AD and C) with full table fallback
+                                               (A+AD and C) with optional full [AD, A, B, C]
+                                               counts per period and full table fallback
     matriz   {"titulo", "columnas", "filas": [{"grupo", "etiqueta", "celdas"}], "nota"}
                                                rows grouped under a heading × columns; a
                                                null cell is empty
-    lineas   {"titulo", "eje_x", "unidad", "series": [{"etiqueta", "valores", "tono"}], "nota"}
-                                               multi-point temporal series (3+ periods or
-                                               weekly attendance); null is a missing point
+    lineas   {"titulo", "eje_x", "unidad", "series": [{"etiqueta", "valores", "tono"}],
+              "categorias"?, "por_periodo_niveles"?, "series_por_metrica"?, "grupos_niveles"?, "nota"}
+                                               multi-point temporal series (periods or weekly
+                                               attendance); null is a missing point; optional
+                                               full-level matrices let the UI switch views safely
     enlace_bloque {"message_id", "block_index", "bloque_tipo", "titulo", "resumen", "total_filas", "nota"?}
                                                compact link to open an oversized saved block
                                                in the dedicated full-page view

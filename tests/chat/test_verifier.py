@@ -489,6 +489,97 @@ async def test_the_router_and_the_verifier_work_together(
     assert outcomes(tracer) == [("repairing", None), ("repaired", None)]
 
 
+def test_verify_answer_flags_promised_block_only_when_no_block_was_emitted():
+    text = "En el Bimestre III hay 18 niveles en C. El gráfico está visible abajo."
+    assert verify_answer(text, results=['{"C": 18}'], sources=[], has_block=True) == []
+    violations = verify_answer(text, results=['{"C": 18}'], sources=[], has_block=False)
+    assert [v.rule for v in violations] == ["promesa_de_bloque"]
+    note = correction(violations)
+    assert "no visual block was emitted" in note and note.endswith(CLOSING)
+
+
+async def test_verifier_rescues_candidate_block_when_director_asks_for_chart(
+    chat_client_for: Any, session: Session, fake_llm: FakeLLM
+):
+    tracer = RecordingTracer()
+    client = await verified_client(chat_client_for, fake_llm, tracer)
+    me = await session(ANA)
+    thread = await new_thread(client, me)
+    # Model forgets mostrar_bloque=true, yet the director asked for a chart.
+    fake_llm.script(
+        tool_turn(name="resumen_de_niveles", arguments='{"mostrar_bloque": false}'),
+        text_turn("En el Bimestre III hay 18 niveles en C."),
+    )
+
+    events = await ask(client, me, thread, "Muéstrame un gráfico de niveles de logro")
+
+    assert [e["tipo"] for e in events if e["tipo"] == "barras_apiladas"] == ["barras_apiladas"]
+    assert outcomes(tracer) == [("passed", None)]
+    messages = (await client.get(f"/threads/{thread}/messages", headers=me)).json()
+    assert [b["tipo"] for b in messages[-1]["blocks"]] == ["texto", "barras_apiladas"]
+
+
+async def test_verifier_rescues_candidate_block_when_text_promises_chart_below(
+    chat_client_for: Any, session: Session, fake_llm: FakeLLM
+):
+    tracer = RecordingTracer()
+    client = await verified_client(chat_client_for, fake_llm, tracer)
+    me = await session(ANA)
+    thread = await new_thread(client, me)
+    # Follow-up without "gráfico" in the question, model omits mostrar_bloque, yet promises it below.
+    fake_llm.script(
+        tool_turn(name="evolucion_temporal", arguments='{"indicador": "logro"}'),
+        text_turn("La evolución del Bimestre I al III está visible abajo en el gráfico."),
+    )
+
+    events = await ask(client, me, thread, "Sí, el total del área")
+
+    assert [e["tipo"] for e in events if e["tipo"] == "lineas"] == ["lineas"]
+    assert outcomes(tracer) == [("passed", None)]
+    messages = (await client.get(f"/threads/{thread}/messages", headers=me)).json()
+    assert [b["tipo"] for b in messages[-1]["blocks"]] == ["texto", "lineas"]
+
+
+async def test_verifier_repairs_ghost_chart_promise_when_no_candidate_block_exists(
+    chat_client_for: Any, session: Session, fake_llm: FakeLLM
+):
+    tracer = RecordingTracer()
+    client = await verified_client(chat_client_for, fake_llm, tracer)
+    me = await session(ANA)
+    thread = await new_thread(client, me)
+    # Tool returns sin_datos (no candidate block), yet the model claims a chart is visible below.
+    fake_llm.script(
+        tool_turn(name="resumen_de_niveles", arguments='{"area": "Comunicación", "grado": "5to"}'),
+        text_turn("No hay datos disponibles. El gráfico está visible abajo con las dos líneas."),
+        text_turn("No hay datos registrados para ese alcance."),
+    )
+
+    events = await ask(client, me, thread, "Muéstrame el gráfico")
+
+    assert [e["tipo"] for e in events if e["tipo"] not in ("estado", "texto", "fin")] == []
+    assert answer_of(events) == "No hay datos registrados para ese alcance."
+    assert outcomes(tracer) == [("repairing", None), ("repaired", None)]
+    assert tracer.questions[0].verifications[0]["violations"][0]["rule"] == "promesa_de_bloque"
+
+
+async def test_plain_count_question_does_not_rescue_unasked_block(
+    chat_client_for: Any, session: Session, fake_llm: FakeLLM
+):
+    tracer = RecordingTracer()
+    client = await verified_client(chat_client_for, fake_llm, tracer)
+    me = await session(ANA)
+    thread = await new_thread(client, me)
+    fake_llm.script(
+        tool_turn(name="resumen_de_niveles", arguments='{"mostrar_bloque": false}'),
+        text_turn("En el Bimestre III hay 18 niveles en C. ¿Te gustaría ver un gráfico?"),
+    )
+
+    events = await ask(client, me, thread, "¿Cuántas C hay en el colegio?")
+
+    assert [e["tipo"] for e in events if e["tipo"] not in ("estado", "texto", "fin")] == []
+    assert outcomes(tracer) == [("passed", None)]
+
+
 # --- fixes with no model --------------------------------------------------------------------
 
 

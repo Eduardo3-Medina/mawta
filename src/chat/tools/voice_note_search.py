@@ -39,7 +39,7 @@ from chat.tools.base import (
     ToolDeps,
     ToolOutcome,
     fetch_rows,
-    shown,
+    outcome_with_blocks,
 )
 from chat.tools.teacher_voice_notes import UNCONFIRMED, unconfirmed
 from mawta_schema import api_views as v
@@ -336,7 +336,7 @@ async def run_with_deps(conn: AsyncConnection, args: Args, deps: ToolDeps) -> To
         f"{period_label} · {alcance}. Las {len(rows)} notas más cercanas a la consulta (no son "
         "todas).",
     )
-    return ToolOutcome(result=result, blocks=shown(args, table))
+    return outcome_with_blocks(result, args, table)
 
 
 async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:

@@ -27,10 +27,18 @@ from chat.answer_rules import (
     judgements,
     markdown_table,
     numbered_people_line,
+    promises_visual_block,
 )
 from chat.prompt import SchoolContext, calendar_anchor
 
-Rule = Literal["numeros", "tabla", "lista_de_personas", "juicio", "nombres_de_nivel"]
+Rule = Literal[
+    "numeros",
+    "tabla",
+    "lista_de_personas",
+    "juicio",
+    "nombres_de_nivel",
+    "promesa_de_bloque",
+]
 
 # The numbers a correction names; the rest are counted.
 MAX_LISTED_NUMBERS = 8
@@ -97,8 +105,17 @@ def answer_sources(
     return results, sources
 
 
-def verify_answer(text: str, *, results: Iterable[str], sources: Iterable[str]) -> list[Violation]:
-    """The rules `text` breaks, in a fixed order; an empty list when it breaks none."""
+def verify_answer(
+    text: str,
+    *,
+    results: Iterable[str],
+    sources: Iterable[str],
+    has_block: bool = True,
+) -> list[Violation]:
+    """The rules `text` breaks, in a fixed order; an empty list when it breaks none.
+    When `has_block` is False (no visual block was emitted or rescued for this turn), any
+    affirmative claim that a chart, table or link appears below is flagged as
+    `promesa_de_bloque`."""
     found: list[Violation] = []
     results = list(results)
     numbers = invented_numbers(text, results=results, sources=sources)
@@ -116,6 +133,10 @@ def verify_answer(text: str, *, results: Iterable[str], sources: Iterable[str]) 
     words = invented_level_words(text, results=results)
     if words:
         found.append(Violation("nombres_de_nivel", tuple(words)))
+    if not has_block:
+        promised = promises_visual_block(text)
+        if promised is not None:
+            found.append(Violation("promesa_de_bloque", (promised,)))
     return found
 
 
@@ -185,6 +206,12 @@ def correction(violations: Iterable[Violation]) -> str:
             lines.append(
                 f"- It judges people: {_quoted(items)}. Never rank, praise or criticise students "
                 "or teachers as people; state what the data shows."
+            )
+        elif violation.rule == "promesa_de_bloque":
+            lines.append(
+                f"- It claims a chart, table or link is visible below ({_quoted(items)}), but no "
+                "visual block was emitted for this answer. Remove any reference to a chart, table "
+                "or link below and state the answer cleanly in text."
             )
         else:
             lines.append(

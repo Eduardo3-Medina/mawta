@@ -115,6 +115,28 @@ def last_with_levels(all_terms: list[dict[str, Any]]) -> dict[str, Any] | None:
     return with_levels[-1] if with_levels else None
 
 
+def open_terms_without_levels(all_terms: list[dict[str, Any]]) -> list[str]:
+    """Names of active or subsequent periods in the active year that have no recorded levels yet
+    (for example, Trimestre III while it is in progress and only T-I/T-II are closed)."""
+    with_levels = [t for t in all_terms if t["has_levels"]]
+    last_seq = max((t["sequence"] for t in with_levels), default=-1)
+    return [
+        t["name"]
+        for t in all_terms
+        if not t["has_levels"] and (t["is_current"] or t["sequence"] > last_seq)
+    ]
+
+
+def periods_without_levels_note(missing: list[str]) -> str:
+    """Short Spanish note naming open/subsequent periods without achievement levels yet."""
+    if not missing:
+        return ""
+    if len(missing) == 1:
+        return f" {missing[0]} aún no registra niveles de logro."
+    listed = ", ".join(missing[:-1]) + f" y {missing[-1]}"
+    return f" {listed} aún no registran niveles de logro."
+
+
 def with_levels(
     all_terms: list[dict[str, Any]], term: dict[str, Any]
 ) -> tuple[dict[str, Any] | None, str | None]:

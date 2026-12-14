@@ -135,6 +135,13 @@ async def test_logro_trend_covers_all_three_periods_with_levels_and_emits_lineas
     assert block["unidad"] == "%"
     assert [s["tono"] for s in block["series"]] == ["ad", "c"]
     assert all(len(s["valores"]) == 3 for s in block["series"])
+    assert block["categorias"] == ["AD", "A", "B", "C"]
+    assert len(block["por_periodo_niveles"]) == 3
+    assert all(
+        len(p["valores"]) == 4 and len(p["porcentajes"]) == 4 for p in block["por_periodo_niveles"]
+    )
+    assert res["periodos_sin_niveles"] == ["Bimestre IV"]
+    assert "Bimestre IV aún no registra niveles de logro." in block["nota"]
 
 
 async def test_logro_trend_grouped_by_area_preserves_null_gaps_and_respects_mostrar_bloque(
@@ -159,8 +166,13 @@ async def test_logro_trend_grouped_by_area_preserves_null_gaps_and_respects_most
         {"indicador": "logro", "agrupar_por": "area", "metrica": "logro"},
         show=True,
     )
-    assert shown_out.blocks[0]["tipo"] == "lineas"
-    assert len(shown_out.blocks[0]["series"]) <= 6
+    shown_block = shown_out.blocks[0]
+    assert shown_block["tipo"] == "lineas"
+    assert len(shown_block["series"]) <= 6
+    assert set(shown_block["series_por_metrica"].keys()) == {"logro", "c"}
+    assert len(shown_block["grupos_niveles"]) == len(shown_block["series"])
+    assert shown_block["categorias"] == ["AD", "A", "B", "C"]
+    assert len(silent.candidate_blocks) == 1 and silent.blocks == []
 
 
 async def test_weekly_attendance_trend_groups_by_iso_week_and_computes_exact_rates(

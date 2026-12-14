@@ -225,9 +225,15 @@ Someone else's chat answers 404, never 403.
   content, so the model does not re-read it. The stream gives no earlier signal of whether a turn
   will call tools, so the answer arrives at the end of its turn, not word by word;
 - `tabla`, `barras`, `barras_apiladas`, `barras_variacion`, `matriz`, `lineas` and `enlace_bloque`:
-  blocks from a tool, sent below `texto` only when the model asked to show them (`mostrar_bloque`);
-  blocks above the inline visual limit (>15 rows or >15 bar groups) are projected to
-  `enlace_bloque` so the director can open them in a dedicated full-screen view;
+  blocks from a tool, sent below `texto` when the model asked to show them (`mostrar_bloque=true`)
+  or when the graph deterministically rescues a silent call's `candidate_blocks` (because the
+  director explicitly asked for a visual/full list or the final text promises one below); blocks
+  above the inline visual limit (>15 rows or >15 bar groups) are projected to `enlace_bloque` so
+  the director can open them in a dedicated full-screen view. Protocol v1 keeps backward
+  compatibility with saved threads while carrying optional full-level payloads (`total` on
+  `barras_apiladas`; `categorias` + `niveles_inicial`/`niveles_final` on `barras_variacion`;
+  `categorias`, `por_periodo_niveles`, `series_por_metrica` and `grupos_niveles` on `lineas`) so
+  the UI can deterministically pick safe chart views without extra model calls;
 - `error`;
 - `fin`: the last event, with the saved message's `message_id`.
 
@@ -252,10 +258,18 @@ as usual.
 Reading data and showing it are separate. Every data tool takes `mostrar_bloque` (boolean,
 `false` by default): with `false` the model reads the result silently, to look into something,
 cross two results or answer a figure in text; with `true` the director also sees the tool's
-block, built from the database, and it is saved with the message. The tool picks the kind of
-block; the model only decides whether to show it. The result tells the model whether the block was
-shown (`bloque_mostrado`). The graph sends a block only for a call that asked for it, as a second
-barrier besides the tools themselves.
+block, built from the database, and it is saved with the message. Every tool keeps its built
+block(s) in `ToolOutcome.candidate_blocks` at zero extra SQL cost: if the turn emitted no block
+via `mostrar_bloque=true`, the graph deterministically rescues the latest eligible candidate
+block when the director explicitly asked for a chart/table/full list or when the final answer
+text promises a chart, table or link below (`promises_visual_block` in `src/chat/answer_rules.py`,
+while keeping large >15-row lists suppressed on plain "who" questions). If the text promises a
+visual block when no block was emitted or rescued (for example `sin_datos` or no data tool ran),
+the post-verifier flags `promesa_de_bloque` so the one repair turn removes the false reference.
+The result tells the model whether the block was shown (`bloque_mostrado`). Achievement-level
+tools (`resumen_de_niveles`, `comparar_periodos`, `evolucion_temporal`) also expose
+`periodos_sin_niveles` (and a Spanish note on the block) whenever active or subsequent periods of
+the year still have no recorded levels.
 
 One answer can chain several tools: for example `comparar_periodos` silently, then
 `alumnos_con_c` with its table for the área that went down. Multiple independent tool calls in

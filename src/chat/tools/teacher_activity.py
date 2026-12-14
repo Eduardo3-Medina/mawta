@@ -17,8 +17,8 @@ from chat.tools.base import (
     Tool,
     ToolOutcome,
     fetch_rows,
+    outcome_with_blocks,
     rows_for_model,
-    shown,
 )
 from mawta_schema import api_views as v
 
@@ -241,7 +241,7 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
         f"Año activo · {alcance}. Activos: {counts['activa']}, baja actividad: {counts['baja']}, "
         f"sin actividad (ventana {dias} días): {counts['sin_actividad']}.",
     )
-    return ToolOutcome(result=result, blocks=shown(args, table if classified else None))
+    return outcome_with_blocks(result, args, table if classified else None)
 
 
 TOOL = Tool(

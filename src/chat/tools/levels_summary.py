@@ -6,7 +6,15 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from chat.tools import blocks, levels, resolve
-from chat.tools.base import MOSTRAR_BLOQUE, Args, Clarify, Param, Tool, ToolOutcome, shown
+from chat.tools.base import (
+    MOSTRAR_BLOQUE,
+    Args,
+    Clarify,
+    Param,
+    Tool,
+    ToolOutcome,
+    outcome_with_blocks,
+)
 
 RULE = (
     "Nivel de logro = la afirmación vigente del docente por alumno, competencia y periodo. Los "
@@ -57,6 +65,9 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
     if summary.without_levels:
         result["competencias_sin_nivel"] = summary.without_levels
         result["cantidad_competencias_sin_nivel"] = len(summary.without_levels)
+    missing_terms = resolve.open_terms_without_levels(all_terms)
+    if missing_terms:
+        result["periodos_sin_niveles"] = missing_terms
     note = (
         f"{term['name']} · {scope.describe()}. Cuenta niveles de logro (alumno × competencia): "
         f"{summary.students} alumnos evaluados, {summary.students_with_c} con alguna C."
@@ -67,17 +78,19 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
             if summary.without_levels
             else ""
         )
+        + resolve.periods_without_levels_note(missing_terms)
     )
     bars = (
         blocks.stacked_bars(
             f"Niveles de logro por {levels.GROUPING_LABEL[agrupar_por]} — {resolve.label(term)}",
             [(g.name, g.counts) for g in summary.groups],
             note,
+            total=("Total", totals),
         )
         if summary.groups
         else None
     )
-    return ToolOutcome(result=result, blocks=shown(args, bars))
+    return outcome_with_blocks(result, args, bars)
 
 
 TOOL = Tool(

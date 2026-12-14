@@ -16,8 +16,8 @@ from chat.tools.base import (
     Tool,
     ToolOutcome,
     fetch_rows,
+    outcome_with_blocks,
     rows_for_model,
-    shown,
 )
 from mawta_schema import api_views as v
 
@@ -202,7 +202,7 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
             ],
             f"{period_label} · {alcance}. {total_pending} sesiones sin asistencia marcada.",
         )
-        return ToolOutcome(result=result, blocks=shown(args, table if session_items else None))
+        return outcome_with_blocks(result, args, table if session_items else None)
 
     buckets: dict[str, dict[str, Any]] = {}
     for r in rows:
@@ -303,7 +303,7 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
         f"{period_label} · {alcance}. {total_marked} de {total_denom} sesiones activas con "
         f"asistencia marcada ({total_pending} pendientes, {total_bulk} solo masivo).",
     )
-    return ToolOutcome(result=result, blocks=shown(args, table if shown_groups else None))
+    return outcome_with_blocks(result, args, table if shown_groups else None)
 
 
 TOOL = Tool(

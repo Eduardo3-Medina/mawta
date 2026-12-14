@@ -122,17 +122,19 @@ BLOCKS = """Charts and tables
   vista="grafico_grado", "grafico_area" or "grafico_seccion". A complete list of more than 15
   rows takes vista="detalle": Mawta shows a link below your answer to open it with search and
   filters; say that the link appears below, and never claim hundreds of rows are printed inline.
-- When a block is shown, summarise what matters (totals, the largest group, what changed) and
-  never restate its rows or a breakdown it already shows. When none is shown, give the figures
-  that answer the question in your text."""
+- When a block is shown (bloque_mostrado=true in this turn), summarise what matters (totals, the
+  largest group, what changed) and never restate its rows or a breakdown it already shows. Never
+  claim a chart, table or link is visible below unless a tool returned bloque_mostrado=true in
+  this turn. When none is shown, give the figures that answer the question in your text."""
 
 FOLLOW_UP = """Follow-up questions
 - The conversation keeps every earlier result (older turns keep their totals, period and scope,
   and mark compacted row detail with nota_compactacion). A follow-up that those results already
   answer ("¿y en porcentaje?", "¿cuál de esas áreas bajó más?", "resúmelo") is answered from
   them, without calling the tool again, except a question about voice notes (see Voice notes).
-  Call a tool when the follow-up needs data no earlier result has (another period, another
-  group, another tool, or compacted row-level detail)."""
+  Call a tool (with mostrar_bloque=true when a visual was requested or offered) when the
+  follow-up needs data no earlier result has (another period, another group, another tool,
+  compacted row-level detail, or showing a new chart/table/list)."""
 
 ANALYSIS = """Analysis, suggestions and drafts
 - Suggest concrete actions of management or pedagogical support (meetings with an área's

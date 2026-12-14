@@ -7,7 +7,15 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from chat.tools import blocks, levels, resolve
-from chat.tools.base import MOSTRAR_BLOQUE, Args, Clarify, Param, Tool, ToolOutcome, shown
+from chat.tools.base import (
+    MOSTRAR_BLOQUE,
+    Args,
+    Clarify,
+    Param,
+    Tool,
+    ToolOutcome,
+    outcome_with_blocks,
+)
 
 RULE = (
     "Compara los niveles de logro vigentes registrados en cada periodo, en el mismo alcance. Los "
@@ -57,6 +65,8 @@ def _delta_group(
         "var_c": change.get("porcentaje_C") if change else None,
         "alumnos_c_inicial": before.students_with_c if before else None,
         "alumnos_c_final": after.students_with_c if after else None,
+        "niveles_inicial": list(before.counts) if before and sum(before.counts) > 0 else None,
+        "niveles_final": list(after.counts) if after and sum(after.counts) > 0 else None,
     }
 
 
@@ -158,6 +168,9 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
     if without:
         result["competencias_sin_nivel"] = without
         result["cantidad_competencias_sin_nivel"] = {name: len(c) for name, c in without.items()}
+    missing_terms = resolve.open_terms_without_levels(all_terms)
+    if missing_terms:
+        result["periodos_sin_niveles"] = missing_terms
 
     a, b = resolve.label(first), resolve.label(second)
 
@@ -170,12 +183,13 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
             _delta_group("Total", total_before, total_after),
             f"{first['name']} → {second['name']} · {scope.describe()}. Porcentajes sobre los "
             "niveles de cada periodo (alumno × competencia); variación en puntos porcentuales. "
-            "Sin nivel no se cuenta.",
+            "Sin nivel no se cuenta." + resolve.periods_without_levels_note(missing_terms),
+            categorias=list(blocks.LEVELS),
         )
         if names
         else None
     )
-    return ToolOutcome(result=result, blocks=shown(args, chart))
+    return outcome_with_blocks(result, args, chart)
 
 
 TOOL = Tool(

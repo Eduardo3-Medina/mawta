@@ -16,8 +16,8 @@ from chat.tools.base import (
     Tool,
     ToolOutcome,
     fetch_rows,
+    outcome_with_blocks,
     rows_for_model,
-    shown,
 )
 from mawta_schema import api_views as v
 
@@ -218,7 +218,7 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
         f"{period_label} · {alcance}. Tasa = (presentes + tardanzas) / total; justificadas "
         "incluye autorizadas y no cuentan en contra.",
     )
-    return ToolOutcome(result=result, blocks=shown(args, table if groups else None))
+    return outcome_with_blocks(result, args, table if groups else None)
 
 
 TOOL = Tool(

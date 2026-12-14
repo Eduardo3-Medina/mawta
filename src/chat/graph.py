@@ -61,6 +61,11 @@ from langgraph.channels import UntrackedValue
 from langgraph.config import get_stream_writer
 from langgraph.graph import END, START, StateGraph
 
+from chat.answer_rules import (
+    director_requested_full_list,
+    director_requested_visual,
+    promises_visual_block,
+)
 from chat.compaction import compact_messages, is_empty_answer, sanitize_messages
 from chat.llm import LLM, ModelTurn
 from chat.prompt import SchoolContext, build_system_prompt
@@ -87,6 +92,7 @@ from chat.tools import (
     run_tool,
     scoped_tools,
 )
+from chat.tools.blocks import is_large_block
 from chat.tools.resolve import drop_unsaid_stage
 from chat.tools.scope import NO_TOOL_TOOL, OUT_OF_SCOPE, OUT_OF_SCOPE_TOOL
 from chat.tracing import QuestionTrace, no_question
@@ -163,6 +169,11 @@ class ChatState(TypedDict):
     # makes next. Read with state.get: a run that never wrote them has neither.
     pending_answer: Annotated[PendingAnswer | None, UntrackedValue]
     repair_note: Annotated[str | None, UntrackedValue]
+    # Per-question visual block accounting (in memory only): how many blocks were already
+    # emitted via mostrar_bloque=true and the candidate blocks built by data tools in this turn
+    # for deterministic rescue when the director asked for a visual or the text promises one.
+    emitted_blocks: Annotated[int, UntrackedValue]
+    candidate_blocks: Annotated[list[dict[str, Any]], UntrackedValue]
 
 
 def question_input(question: str) -> dict[str, Any]:
@@ -177,6 +188,8 @@ def question_input(question: str) -> dict[str, Any]:
         "repair_attempts": 0,
         "pending_answer": None,
         "repair_note": None,
+        "emitted_blocks": 0,
+        "candidate_blocks": [],
     }
 
 
@@ -247,6 +260,41 @@ def tool_input(arguments: str) -> tuple[Any, bool]:
 
 def _trace(configurable: dict[str, Any]) -> QuestionTrace:
     return configurable.get("trace") or no_question
+
+
+def _last_question(messages: list[dict[str, Any]]) -> str:
+    for msg in reversed(messages):
+        if msg.get("role") == "user" and isinstance(msg.get("content"), str):
+            return msg["content"]
+    return ""
+
+
+def _select_rescued_block(
+    question: str,
+    answer_text: str,
+    candidates: list[dict[str, Any]],
+) -> dict[str, Any] | None:
+    """Deterministically pick the latest eligible candidate block when no block was emitted via
+    mostrar_bloque=true, yet the director explicitly requested a visual/full list or the answer
+    text promises a chart, table or link below.
+
+    Large lists (>15 rows/groups) are never rescued for plain count/who questions unless the
+    director asked for the full list/chart or the assistant text promises the link/table below.
+    """
+    if not candidates:
+        return None
+    asked_visual = director_requested_visual(question)
+    asked_full = director_requested_full_list(question)
+    promised = promises_visual_block(answer_text) is not None
+    if not (asked_visual or asked_full or promised):
+        return None
+    for block in reversed(candidates):
+        if is_large_block(block):
+            if asked_full or asked_visual or promised:
+                return block
+        elif asked_visual or promised:
+            return block
+    return None
 
 
 def build_graph(
@@ -457,10 +505,27 @@ def build_graph(
             )
         elif turn.stop_reason == "length" and not has_tool_calls(turn.message):
             writer({"kind": "error", "codigo": "cortada", "mensaje": CUT_OFF})
+        emitted = state.get("emitted_blocks") or 0
+        if (
+            not defer
+            and not has_tool_calls(turn.message)
+            and turn.stop_reason not in NOT_VERIFIED
+            and emitted == 0
+        ):
+            final_text = str(turn.message.get("content") or "")
+            rescued = _select_rescued_block(
+                _last_question(state["messages"]),
+                final_text,
+                state.get("candidate_blocks") or [],
+            )
+            if rescued is not None:
+                writer({"kind": "block", "block": rescued})
+                emitted = 1
         return {
             "messages": [turn.message],
             "model_calls": state["model_calls"] + 1,
             "stop_reason": turn.stop_reason,
+            "emitted_blocks": emitted,
         }
 
     async def repair(state: ChatState, config: RunnableConfig) -> dict[str, Any]:
@@ -536,13 +601,23 @@ def build_graph(
         pending = state.get("pending_answer")
         assert pending is not None
         attempt = state.get("repair_attempts") or 0
+        emitted = state.get("emitted_blocks") or 0
+        candidates = state.get("candidate_blocks") or []
+        rescued = (
+            None
+            if emitted > 0
+            else _select_rescued_block(_last_question(state["messages"]), pending.text, candidates)
+        )
         results, sources = answer_sources(state["messages"], configurable.get("school"))
-        violations = verify_answer(pending.text, results=results, sources=sources)
+        has_block = bool(emitted > 0 or rescued is not None)
+        violations = verify_answer(
+            pending.text, results=results, sources=sources, has_block=has_block
+        )
         local = False
         if violations and all(v.rule == "lista_de_personas" for v in violations):
             # A numbered list of people is fixed without the model: its lines become bullets.
             text = unnumber_lists(pending.text)
-            if not verify_answer(text, results=results, sources=sources):
+            if not verify_answer(text, results=results, sources=sources, has_block=has_block):
                 first = {
                     "attempt": attempt,
                     "outcome": "repairing_locally",
@@ -574,11 +649,15 @@ def build_graph(
         writer({"kind": "verification", **check})
         if outcome == "repairing":
             return {"repair_attempts": 1, "repair_note": correction(violations)}
+        if emitted == 0 and rescued is not None:
+            writer({"kind": "block", "block": rescued})
+            emitted = 1
         writer({"kind": "text", "delta": pending.text})
         return {
             "messages": [pending.message],
             "pending_answer": None,
             "stop_reason": pending.stop_reason,
+            "emitted_blocks": emitted,
         }
 
     async def tools(state: ChatState, config: RunnableConfig) -> dict[str, Any]:
@@ -691,14 +770,19 @@ def build_graph(
         outcomes = await asyncio.gather(*(run_one(call) for call in calls))
 
         results = []
+        emitted = state.get("emitted_blocks") or 0
+        candidates = list(state.get("candidate_blocks") or [])
         for call, tool_in, outcome in outcomes:
             name = call["function"]["name"]
-            # Only a call that asked to show its block reaches the director (and is saved
-            # with the message): the tools already hold theirs back otherwise, and this keeps
-            # it so for any tool that forgets.
-            if block_requested(tool_in):
+            # Only a call that asked to show its block reaches the director immediately; blocks
+            # built by silent calls are kept in candidate_blocks for deterministic rescue if the
+            # director asked for a visual or the final answer promises one below.
+            if block_requested(tool_in) and outcome.blocks:
                 for shown in outcome.blocks:
                     writer({"kind": "block", "block": shown})
+                emitted += len(outcome.blocks)
+            elif outcome.candidate_blocks:
+                candidates.extend(outcome.candidate_blocks)
             if widen and name == NO_TOOL_TOOL.name:
                 widened = True
             else:
@@ -721,10 +805,20 @@ def build_graph(
                 }
             )
         if not widened:
-            return {"messages": results}
+            return {
+                "messages": results,
+                "emitted_blocks": emitted,
+                "candidate_blocks": candidates,
+            }
         route = {**route, "tools": None, "full_set": "widened", "widened": True}
         writer({"kind": "route", **route})
-        return {"messages": results, "route": route, "tool_names": None}
+        return {
+            "messages": results,
+            "route": route,
+            "tool_names": None,
+            "emitted_blocks": emitted,
+            "candidate_blocks": candidates,
+        }
 
     # A tool call is always answered with its tool message, even after a
     # truncated or refused turn: a history with an unanswered tool call is

@@ -16,8 +16,8 @@ from chat.tools.base import (
     Tool,
     ToolOutcome,
     fetch_rows,
+    outcome_with_blocks,
     rows_for_model,
-    shown,
 )
 from mawta_schema import api_views as v
 
@@ -216,7 +216,7 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
             ],
             f"{period_label} · {alcance}. {len(notes)} notas de voz ({total_duration_min} min).",
         )
-        return ToolOutcome(result=result, blocks=shown(args, table))
+        return outcome_with_blocks(result, args, table)
 
     # Summary mode: cross active teachers with their voice notes in the window.
     TA = v.teacher_activity.c
@@ -324,7 +324,7 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
         f"{period_label} · {alcance}. {with_notes_count} de {len(pool)} docentes con notas de voz "
         f"({len(without_notes)} sin notas; {len(notes)} notas en total).",
     )
-    return ToolOutcome(result=result, blocks=shown(args, table if summary_rows else None))
+    return outcome_with_blocks(result, args, table if summary_rows else None)
 
 
 TOOL = Tool(

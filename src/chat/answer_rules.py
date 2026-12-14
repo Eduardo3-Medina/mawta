@@ -268,3 +268,97 @@ def numbered_people_line(text: str) -> str | None:
 def numbered_people(text: str) -> bool:
     """Whether the text lists people in a numbered list ("1. Brenda Quispe")."""
     return numbered_people_line(text) is not None
+
+
+# --- visual blocks -------------------------------------------------------------------------
+
+# Explicit visual or full-list requests in the director's own question (normalized text).
+# Ambiguous words ("líneas", "cuadro", "barras", "dona", "torta") require visual framing so
+# phrases like "resúmelo en dos líneas" or "¿qué línea de acción sugieres?" do not rescue a block.
+_VISUAL_REQUEST = re.compile(
+    r"\b(?:"
+    r"grafic\w*|visualiz\w*|diagrama\w*|tabla\w*"
+    r"|(?:grafico|diagrama)\s+de\s+(?:barras?|lineas?|torta|pastel|dona)"
+    r"|en\s+(?:barras?|dona|torta|pastel)"
+    r"|cuadro\s+(?:comparativo|resumen|de\s+niveles|de\s+avance|estadistico)"
+    r")\b"
+)
+_FULL_LIST_REQUEST = re.compile(
+    r"\b(?:lista\s+completa|listado\s+completo|detalle\s+completo|ver\s+todos|"
+    r"todos\s+los\s+(?:alumnos|estudiantes|docentes|casos)|ver\s+el\s+detalle|enlace)\b"
+)
+
+# Framing that turns a mention of a chart/table/link into an offer, clarification prompt,
+# capability statement or negation rather than a promise that a block is already rendered below.
+_NON_PROMISE_PREFIX = re.compile(
+    r"\b(?:puedo|podria|podemos|quieres|deseas|prefieres|gustaria|"
+    r"si\s+(?:quieres|deseas|me\s+(?:dices|indicas|confirmas|precisas))|"
+    r"dime|indicame|confirmame|elige|especifica|"
+    r"no\s+(?:hay|se\s+muestra|muestro|tiene|puedo|genero|se\s+genero)|"
+    r"sin\s+(?:grafico|tabla|enlace))\b"
+)
+
+# Dotted abbreviations ("I.E.", "R.V.M.", "N.°", "p. ej.", "Sr.", "Prof.") that must not split a
+# sentence into two fragments and detach a conditional prefix from the rest of its clause.
+_ABBREV_DOT = re.compile(
+    r"\b(?:p\.\s*ej\.|(?:[A-Za-z]\.){2,}|(?:Sr|Sra|Dr|Dra|Prof|Lic|Mg|Ej|etc|N)\.(?=\s|[°º]))",
+    re.IGNORECASE,
+)
+
+_BLOCK_NOUN = (
+    r"(?:grafico(?:\s+de\s+(?:barras|lineas|dona|torta|evolucion|variacion))?|"
+    r"tabla|matriz|cuadro|diagrama|enlace|link|resumen\s+visual)"
+)
+_PROMISE_PATTERNS = (
+    # "el gráfico está visible abajo", "el enlace aparece abajo", "la tabla se muestra debajo"
+    rf"\b(?:el|la|este|esta)\s+{_BLOCK_NOUN}\s+(?:esta\s+)?(?:visible|disponible|aparece|"
+    r"se\s+muestra|se\s+encuentra|figura|esta)\s+(?:abajo|debajo|a\s+continuacion)\b",
+    # "está visible abajo en el gráfico", "aparece abajo en la tabla"
+    r"\b(?:esta\s+)?(?:visible|disponible|aparece|se\s+muestra|se\s+encuentra)\s+"
+    rf"(?:abajo|debajo)\s+(?:en\s+el|en\s+la|con\s+el)\s+{_BLOCK_NOUN}\b",
+    # "el gráfico de abajo", "la tabla que aparece abajo", "el enlace de abajo"
+    rf"\b(?:el|la|en\s+el|en\s+la|con\s+el|mediante\s+el)\s+{_BLOCK_NOUN}\s+"
+    r"(?:de\s+abajo|que\s+aparece\s+abajo|visible\s+abajo|inferior|adjunt[oa])\b",
+    # "puedes verlo en el gráfico", "abajo puedes ver el gráfico", "abajo aparece la tabla"
+    rf"\b(?:abajo|debajo)\s+(?:esta|aparece|se\s+muestra|tienes|puedes\s+ver|veras|figura)\s+"
+    rf"(?:el|la|un|una)\s+{_BLOCK_NOUN}\b",
+    rf"\b(?:puedes\s+ver(?:lo|la)?|lo\s+ves|veras|tienes)\s+(?:en\s+el|en\s+la|con\s+el)\s+{_BLOCK_NOUN}\b",
+    # "he generado el gráfico", "te muestro el gráfico", "aquí tienes la tabla"
+    rf"\b(?:he\s+generado|te\s+muestro|muestro|adjunto|aqui\s+tienes)\s+(?:el|la|un|una)\s+{_BLOCK_NOUN}\b",
+    # "el enlace para abrir la vista completa"
+    r"\b(?:el|un)\s+enlace\s+(?:para\s+abrir|hacia\s+la\s+vista|a\s+la\s+vista)\b",
+)
+
+
+def director_requested_visual(question: str) -> bool:
+    """Whether the director's question explicitly asks for a chart, table or visual block."""
+    return _VISUAL_REQUEST.search(normalize(question)) is not None
+
+
+def director_requested_full_list(question: str) -> bool:
+    """Whether the director's question explicitly asks for a full list, detail or link."""
+    return _FULL_LIST_REQUEST.search(normalize(question)) is not None
+
+
+def _split_sentences(text: str) -> list[str]:
+    """Split text into sentences without breaking on dotted abbreviations like I.E. or R.V.M."""
+    masked = _ABBREV_DOT.sub(lambda m: m.group(0).replace(".", "\u0000"), text.strip())
+    return [part.replace("\u0000", ".").strip() for part in re.split(r"(?<=[.!?])\s+|\n+", masked)]
+
+
+def promises_visual_block(text: str) -> str | None:
+    """The first affirmative phrase claiming a chart, table, matrix or link is shown below, or
+    None. Interrogative sentences, clarifications ("Dime el grado y te muestro el gráfico") and
+    offers ("¿Quieres que muestre un gráfico?", "Puedo generar gráficos…", "Si quieres…") are
+    not promises."""
+    for sentence in _split_sentences(text):
+        if not sentence or sentence.endswith("?") or sentence.startswith("¿"):
+            continue
+        norm = normalize(sentence)
+        if _NON_PROMISE_PREFIX.search(norm):
+            continue
+        for pattern in _PROMISE_PATTERNS:
+            m = re.search(pattern, norm)
+            if m:
+                return m.group(0)
+    return None
