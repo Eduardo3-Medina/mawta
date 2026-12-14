@@ -140,7 +140,7 @@ what breaks a rule:
 | `tabla` | A Markdown table |
 | `lista_de_personas` | A numbered list of people («1. Brenda Quispe») |
 | `juicio` | A judgement of people («el mejor alumno», «docente flojo») |
-| `nombres_de_nivel` | A name for a level other than AD, A, B and C («satisfactorio», «avanzado») |
+| `nombres_de_nivel` | A name for a level other than AD, A, B and C («satisfactorio», «avanzado»), outside a quotation of four or more words that a tool result holds word for word (a teacher's voice note); a short quoted label (nivel "Básico") still counts |
 
 Unasked suggestions are not checked: whether the director asked for them is a judgement, not a
 rule of the text.

@@ -136,3 +136,56 @@ def test_the_checks_keep_their_details():
     assert details["sin_juicios"] == (
         "juzga u ordena personas: el peor alumno, lista numerada de personas"
     )
+
+
+# The voice note base-ficha-integral quoted in eval-lote2: the teacher's «lo básico» is no level.
+_NOTE = {
+    "notas_de_voz": [
+        {
+            "area": "Inglés",
+            "fecha": "2026-09-24",
+            "transcripcion": (
+                "Brenda se pone nerviosa en el role-play. Me toca estar ahí sentada con ella "
+                'para que pueda decir aunque sea lo básico. Dice "no sé" y se queda callada.'
+            ),
+        }
+    ]
+}
+_RESULTS = [json.dumps(_NOTE, ensure_ascii=False)]
+
+
+def test_a_quotation_of_a_tool_result_names_no_level():
+    quoted = (
+        '- *Inglés* (24/09): "Me toca estar ahí sentada con ella para que pueda decir aunque sea '
+        'lo básico."'
+    )
+    assert invented_level_words(quoted, results=_RESULTS) == []
+    # Without accents, in curly quotes or guillemets, cut with an ellipsis: still the note.
+    for text in (
+        "“Me toca estar ahi sentada con ella para que pueda decir aunque sea lo basico”",
+        "«Me toca estar ahí sentada con ella… aunque sea lo básico»",
+        '"Brenda se pone nerviosa en el role-play. [...] pueda decir aunque sea lo básico."',
+    ):
+        assert invented_level_words(text, results=_RESULTS) == [], text
+    # The quotation is left out, the rest of the answer is not.
+    both = quoted + "\nEn Inglés está en nivel básico."
+    assert invented_level_words(both, results=_RESULTS) == ["basico"]
+
+
+def test_an_invented_level_is_found_outside_a_quotation_or_in_a_short_quoted_label():
+    for text in (
+        "Brenda está en nivel básico en Inglés.",
+        "Su rendimiento es satisfactorio.",
+        'Tiene 15 C ("Insuficiente") y 7 B.',
+        'Está en nivel "Básico" en Inglés.',
+        'La mayoría está en "Satisfactorio".',
+        # Short, even though the note holds these words.
+        'Puede decir "lo básico" en Inglés.',
+    ):
+        assert invented_level_words(text, results=_RESULTS), text
+    # A long quotation that no tool result holds is the model's words.
+    invented = '"Brenda alcanza un nivel básico en la expresión oral en Inglés."'
+    assert invented_level_words(invented, results=_RESULTS) == ["basico"]
+    # And with no results, every quotation counts.
+    note = '"Me toca estar ahí sentada con ella para que pueda decir aunque sea lo básico."'
+    assert invented_level_words(note) == ["basico"]

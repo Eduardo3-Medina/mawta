@@ -4,7 +4,8 @@ checked in plain Python on the final draft before the director reads it.
 A draft breaks a rule when it states a number that no tool result of the thread, no message of
 the director and no calendar anchor holds (numeros), writes a Markdown table (tabla), lists people
 in a numbered list (lista_de_personas), judges people (juicio) or invents a name for a level
-(nombres_de_nivel). The rules are chat/answer_rules.py, the same functions the evaluation's checks
+(nombres_de_nivel; a quotation that copies a tool result, such as a teacher's voice note, is the
+source's words and does not count). The rules are chat/answer_rules.py, the same functions the evaluation's checks
 wrap, so the chat and the evaluation never disagree on what breaks one. Unasked suggestions are
 not checked here: whether the director asked for them is a judgement, not a rule of the text.
 
@@ -99,6 +100,7 @@ def answer_sources(
 def verify_answer(text: str, *, results: Iterable[str], sources: Iterable[str]) -> list[Violation]:
     """The rules `text` breaks, in a fixed order; an empty list when it breaks none."""
     found: list[Violation] = []
+    results = list(results)
     numbers = invented_numbers(text, results=results, sources=sources)
     if numbers:
         found.append(Violation("numeros", tuple(numbers)))
@@ -111,7 +113,7 @@ def verify_answer(text: str, *, results: Iterable[str], sources: Iterable[str]) 
     judged = judgements(text)
     if judged:
         found.append(Violation("juicio", tuple(dict.fromkeys(judged))))
-    words = invented_level_words(text)
+    words = invented_level_words(text, results=results)
     if words:
         found.append(Violation("nombres_de_nivel", tuple(words)))
     return found

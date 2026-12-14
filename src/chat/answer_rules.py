@@ -2,15 +2,17 @@
 Markdown table, only the official level names, no judgement of people and no numbered list of
 people.
 
-They need no model and no database: each takes the answer's text (and, for the numbers, the texts
-its figures may come from) and says what breaks the rule. The evaluation's checks
+They need no model and no database: each takes the answer's text (and, for the numbers and the
+level names, the tool results it may copy) and says what breaks the rule. The evaluation's checks
 (chat/eval/checks.py) wrap them with their pass/fail details; the chat's own graph can apply the
 same rules to a draft. This module imports nothing of chat.eval or chat.graph.
 """
 
+import json
 import re
 import unicodedata
 from collections.abc import Iterable
+from typing import Any
 
 
 def normalize(text: str) -> str:
@@ -151,9 +153,61 @@ def markdown_table(text: str) -> str | None:
 # proceso, En inicio). These words were invented for them in the demo of 2026-10-31.
 _INVENTED_LEVEL_WORDS = ("avanzado", "basico", "satisfactorio", "insuficiente", "sobresaliente")
 
+# A quotation in the text: between straight or curly double quotes, or guillemets, on one line.
+_QUOTATION = re.compile(r'"([^"\n]+)"|“([^”\n]+)”|«([^»\n]+)»')
+# An ellipsis inside a quotation marks the words it left out of the source.
+_ELLIPSIS = re.compile(r"\.\.\.|…|\[\s*(?:\.\.\.|…)\s*\]")
+# A quotation of fewer words is a label ("Básico", C ("Insuficiente"), en "Satisfactorio"), not a
+# citation, and is checked like the rest of the text even when a tool result holds its words.
+_CITATION_WORDS = 4
 
-def invented_level_words(text: str) -> list[str]:
-    """The invented names of a level the text uses, in a fixed order."""
+
+def _words(text: str) -> str:
+    """The words of `text`, normalized, without punctuation, one space between them."""
+    return re.sub(r"[^\w]+", " ", normalize(text)).strip()
+
+
+def _strings(result: str) -> Iterable[str]:
+    """Every string of a tool result, decoded from its JSON (a transcript's quotes and line
+    breaks are escaped there); the result as it is when it is no JSON."""
+    try:
+        stack: list[Any] = [json.loads(result)]
+    except ValueError:
+        yield result
+        return
+    while stack:
+        value = stack.pop()
+        if isinstance(value, str):
+            yield value
+        elif isinstance(value, dict):
+            stack.extend(value.values())
+        elif isinstance(value, list):
+            stack.extend(value)
+
+
+def _cites(quotation: str, corpus: str) -> bool:
+    """Whether `quotation` copies a tool result word for word: it has at least _CITATION_WORDS
+    words and every part of it between ellipses is in the results."""
+    if len(_words(quotation).split()) < _CITATION_WORDS:
+        return False
+    parts = [_words(p) for p in _ELLIPSIS.split(quotation)]
+    return all(f" {p} " in corpus for p in parts if p)
+
+
+def invented_level_words(text: str, *, results: Iterable[str] = ()) -> list[str]:
+    """The invented names of a level the text uses, in a fixed order. A quotation that copies a
+    tool result (a teacher's voice note: «para que pueda decir aunque sea lo básico») is the
+    source's words, not a name the answer gave a level, and is left out; a short quoted label
+    (nivel "Básico") is not."""
+    corpus = " ".join(_words(s) for r in results for s in _strings(r))
+    if corpus:
+        corpus = f" {corpus} "
+
+        def keep(match: re.Match[str]) -> str:
+            quotation = next(g for g in match.groups() if g is not None)
+            return " " if _cites(quotation, corpus) else match.group(0)
+
+        text = _QUOTATION.sub(keep, text)
     normalized = normalize(text)
     return [w for w in _INVENTED_LEVEL_WORDS if re.search(rf"\b{w}\b", normalized)]
 
