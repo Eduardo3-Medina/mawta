@@ -48,10 +48,17 @@ _CORRECTION = re.compile(
     r"(?:correcci[oó]n|respuesta corregida|versi[oó]n corregida)[ \t]*(?:\*\*|__|\*)?[ \t]*:"
     r"[ \t]*(?:\*\*|__|\*)?"
 )
-# Where the corrected answer starts after the explanation: "Lo corrijo así:".
+# Where the corrected answer starts after the explanation: "Lo corrijo así:", with or without
+# its accents, at the end of a line or followed by the answer on the same line.
 _REDONE = re.compile(
-    r"(?i)(?:lo corrijo así|la corrijo así|queda así|respuesta corregida|versión corregida)"
-    r"[ \t]*:?[ \t]*(?:\*\*|__)?[ \t]*:?[ \t]*\n"
+    r"(?i)(?:lo corrijo as[ií]|la corrijo as[ií]|lo correg[ií] as[ií]|queda as[ií]|"
+    r"respuesta corregida|versi[oó]n corregida)"
+    r"[ \t]*(?:\*\*|__)?[ \t]*(?::|\n)[ \t]*(?:\*\*|__)?[ \t]*"
+)
+# A paragraph that explains the correction instead of answering: it speaks of the fix itself.
+_EXPLAINS = re.compile(
+    r"(?i)\b(?:corrij|correg[ií]|no aparece|elimin[eé]|quit[eé]|reemplac[eé]|cambi[eé]|"
+    r"el borrador|la herramienta)"
 )
 
 
@@ -118,20 +125,21 @@ def unnumber_lists(text: str) -> str:
 
 def strip_correction_preamble(text: str) -> str:
     """A repair's answer without the draft and the explanation it kept before the corrected
-    answer ("<draft> --- **Corrección:** <why>. Lo corrijo así: <answer>" → "<answer>"). The
-    text as it is when it has no correction section, or when nothing would be left after it."""
+    answer ("<draft> --- **Corrección:** <why>. Lo corrijo así: <answer>" → "<answer>"), or
+    without the heading it put before it ("**Corrección:** <answer, in one or more
+    paragraphs>" → "<answer>"). A first paragraph is dropped only when it explains the fix
+    (_EXPLAINS); an answer is never cut. The text as it is when it has no correction section, or
+    when nothing would be left after it."""
     m = _CORRECTION.search(text)
     if m is None:
         return text
-    tail = text[m.end() :]
-    first_line, _, after = tail.partition("\n")
-    if not first_line.strip():
-        kept = after
-    elif (redone := _REDONE.search(tail)) is not None:
+    tail = text[m.end() :].strip()
+    if (redone := _REDONE.search(tail)) is not None:
         kept = tail[redone.end() :]
     else:
-        parts = re.split(r"\n\s*\n", tail.strip(), maxsplit=1)
-        kept = parts[1] if len(parts) == 2 else ""
+        parts = re.split(r"\n\s*\n", tail, maxsplit=1)
+        first, rest = parts[0], (parts[1] if len(parts) == 2 else "")
+        kept = rest if _EXPLAINS.search(first) else tail
     kept = kept.strip()
     return kept or text
 

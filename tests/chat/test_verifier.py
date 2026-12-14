@@ -529,6 +529,23 @@ def test_strip_correction_preamble_keeps_only_the_corrected_answer():
     )
 
 
+def test_a_heading_followed_by_a_multi_paragraph_answer_keeps_every_paragraph():
+    for text in (
+        "**Corrección:** En el Trimestre II hay 113 niveles en C.\n\n¿Quieres ver la lista?",
+        f"{INVENTED}\n\n---\n\n**Corrección:** {FIXED}\n\nSon tres en total.",
+    ):
+        kept = strip_correction_preamble(text)
+        assert kept == text.split("**Corrección:** ")[1], text
+
+
+def test_the_transition_is_found_without_accents_and_on_the_same_line():
+    for transition in ("Lo corrijo asi:", "Lo corrijo así:", "Version corregida:"):
+        text = f"Borrador.\n\n**Corrección:** quité el 4817. {transition} {FIXED}\n\nFin."
+        assert strip_correction_preamble(text) == f"{FIXED}\n\nFin.", transition
+    text = "Borrador.\n\nCorreccion: el 4817 no aparece. Lo corrijo asi:\n\nNuevo.\n\nOtro."
+    assert strip_correction_preamble(text) == "Nuevo.\n\nOtro."
+
+
 def test_strip_correction_preamble_leaves_any_other_answer_as_it_is():
     for text in (
         FIXED,
