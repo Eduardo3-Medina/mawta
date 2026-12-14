@@ -318,7 +318,8 @@ it, reads the notes it returns and writes the synthesis, citing teacher, área a
   transcribed, and not discarded by the sweep. A note's vector is joined only while its hash
   matches `md5(transcript_redacted)`, so a note swept again or moved to another student is never
   searched with an old vector. A note still waiting for its sweep has no vector and is found by
-  its words only, marked `pendiente_barrido`.
+  its words only, marked `confirmacion_alumno: "pendiente de confirmar"` (a confirmed note has no
+  such field, and no flag for the model to copy).
 - **The search.** The filters first (student, `menciona`, grade/section, área, teacher,
   periods), then the 50 closest notes by cosine distance to the question's vector and the 50
   best by Spanish full-text over the original transcript (OR of the question's lexemes), fused

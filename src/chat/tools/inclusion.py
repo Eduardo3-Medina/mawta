@@ -168,6 +168,7 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
     total_pending = sum(r["conclusiones_pendientes"] for r in all_rows)
     students_with_pending = sum(1 for r in all_rows if r["conclusiones_pendientes"] > 0)
     students_without_vn = sum(1 for r in all_rows if r["notas_de_voz"] == 0)
+    students_with_c = sum(1 for r in all_rows if r["niveles_C"] > 0)
 
     result: dict[str, Any] = {
         "periodo": term["name"],
@@ -179,6 +180,8 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
             "con_conclusiones_pendientes": students_with_pending,
             "conclusiones_pendientes_total": total_pending,
             "sin_notas_de_voz": students_without_vn,
+            "con_niveles_C": students_with_c,
+            "sin_niveles_C": len(all_rows) - students_with_c,
         },
         **rows_for_model(shown_rows),
     }

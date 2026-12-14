@@ -21,13 +21,21 @@ from chat.tools.base import (
 )
 from mawta_schema import api_views as v
 
+
+def unconfirmed(attribution_status: str | None) -> dict[str, str]:
+    """A note the name sweep has not attributed yet says so in words, with no flag to copy."""
+    return {"confirmacion_alumno": UNCONFIRMED} if attribution_status == "pending" else {}
+
+
+UNCONFIRMED = "pendiente de confirmar"
+
 RULE = (
     "Se consideran docentes activos y sus notas de voz registradas en el alcance indicado "
     "(año activo, periodo o últimos N días). Los docentes se listan en orden alfabético, nunca "
     "por ranking. Cuando se solicitan transcripciones o un alumno específico, se devuelven todas "
     "las notas con su transcripción completa y su periodo, en orden cronológico, salvo las que el "
-    "barrido de nombres descartó por ser de otro alumno o ilegibles. Las marcadas "
-    "pendiente_barrido aún no tienen confirmado a qué alumno pertenecen."
+    "barrido de nombres descartó por ser de otro alumno o ilegibles. Una nota marcada «pendiente "
+    "de confirmar» aún no tiene confirmado a qué alumno pertenece: si la usas, avisa que no está confirmada."
 )
 
 
@@ -156,8 +164,7 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
                 "area": n["subject_name"],
                 "duracion_seg": round(int(n["duration_ms"] or 0) / 1000.0, 1),
                 "estado_transcripcion": n["transcription_status"],
-                "estado_atribucion": n["attribution_status"],
-                "pendiente_barrido": n["attribution_status"] == "pending",
+                **unconfirmed(n["attribution_status"]),
                 "transcripcion": n["transcript"],
             }
             for n in notes

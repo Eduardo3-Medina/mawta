@@ -43,7 +43,10 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
         "alcance": scope.describe(),
         "agrupado_por": agrupar_por,
         "regla": RULE,
-        "totales_de_niveles": dict(zip(blocks.LEVELS, totals, strict=True)),
+        "totales_de_niveles": {
+            **dict(zip(blocks.LEVELS, totals, strict=True)),
+            "total_niveles": sum(totals),
+        },
         "porcentajes_totales": levels.percentages(totals),
         "alumnos_evaluados": summary.students,
         "alumnos_con_C": summary.students_with_c,
@@ -53,6 +56,7 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
         result["aviso_periodo"] = period_note
     if summary.without_levels:
         result["competencias_sin_nivel"] = summary.without_levels
+        result["cantidad_competencias_sin_nivel"] = len(summary.without_levels)
     note = (
         f"{term['name']} · {scope.describe()}. Cuenta niveles de logro (alumno × competencia): "
         f"{summary.students} alumnos evaluados, {summary.students_with_c} con alguna C."

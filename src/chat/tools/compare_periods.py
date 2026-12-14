@@ -157,6 +157,7 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
     }
     if without:
         result["competencias_sin_nivel"] = without
+        result["cantidad_competencias_sin_nivel"] = {name: len(c) for name, c in without.items()}
 
     a, b = resolve.label(first), resolve.label(second)
 

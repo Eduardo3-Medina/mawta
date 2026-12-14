@@ -378,6 +378,7 @@ async def test_inclusion_tracks_mandatory_conclusions_and_voice_notes(p1_chat_ur
     totals = out.result["totales"]
     assert totals["estudiantes_inclusion"] == 1
     assert totals["con_conclusiones_pendientes"] == 1
+    assert totals["con_niveles_C"] + totals["sin_niveles_C"] == totals["estudiantes_inclusion"]
     row = out.result["filas"][0]
     assert "Alvarez" in row["alumno"]
     assert row["conclusiones_pendientes"] >= 1

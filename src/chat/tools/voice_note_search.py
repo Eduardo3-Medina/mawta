@@ -41,6 +41,7 @@ from chat.tools.base import (
     fetch_rows,
     shown,
 )
+from chat.tools.teacher_voice_notes import UNCONFIRMED, unconfirmed
 from mawta_schema import api_views as v
 
 DEFAULT_LIMIT = 20
@@ -52,8 +53,8 @@ RULE = (
     "Son las notas de voz más parecidas a la consulta, no todas: no sirven para contar ni para "
     "decir que algo no ocurre. Para todo lo que se dijo de un alumno usa notas_de_voz_docentes. "
     "Cada nota es lo que dijo un docente: atribúyela a ese docente y no juzgues al alumno. Las "
-    "notas descartadas por ser de otro alumno nunca aparecen; las marcadas pendiente_barrido aún "
-    "no tienen confirmado a qué alumno pertenecen. «menciona» solo encuentra compañeros de la "
+    "notas descartadas por ser de otro alumno nunca aparecen; una marcada «pendiente de "
+    "confirmar» aún no tiene confirmado a qué alumno pertenece. «menciona» solo encuentra compañeros de la "
     "misma sección que el barrido de nombres reconoció."
 )
 
@@ -292,7 +293,7 @@ async def run_with_deps(conn: AsyncConnection, args: Args, deps: ToolDeps) -> To
             "seccion": n["section_name"],
             "area": n["subject_name"],
             "relevancia": rank[n["voice_note_id"]],
-            "pendiente_barrido": n["attribution_status"] == "pending",
+            **unconfirmed(n["attribution_status"]),
             "transcripcion": n["transcript"],
         }
         for n in notes
@@ -300,10 +301,10 @@ async def run_with_deps(conn: AsyncConnection, args: Args, deps: ToolDeps) -> To
     by_period: dict[str, int] = {}
     for r in rows:
         by_period[r["periodo"]] = by_period.get(r["periodo"], 0) + 1
-    if any(r["pendiente_barrido"] for r in rows):
+    if any("confirmacion_alumno" in r for r in rows):
         avisos.append(
-            "Las notas con pendiente_barrido=true aún no pasan por el barrido de nombres: no está "
-            "confirmado que sean del alumno al que se asignaron. Dilo si las usas."
+            "Algunas notas aún no tienen confirmado que sean del alumno al que se asignaron: si "
+            "usas una, avisa que no está confirmada."
         )
 
     result: dict[str, Any] = {
@@ -328,7 +329,7 @@ async def run_with_deps(conn: AsyncConnection, args: Args, deps: ToolDeps) -> To
                 r["seccion"],
                 r["area"],
                 (r["transcripcion"] or "—")
-                + (" (pendiente de barrido)" if r["pendiente_barrido"] else ""),
+                + (f" ({UNCONFIRMED})" if "confirmacion_alumno" in r else ""),
             ]
             for r in rows
         ],

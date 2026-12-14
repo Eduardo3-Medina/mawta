@@ -21,8 +21,8 @@ from mawta_schema import api_views as v
 
 RULE = (
     "Una clase cuenta como planificada si tiene al menos una experiencia de aprendizaje en estado "
-    "'planificada' en el periodo; 'solo_borrador' si tiene experiencias solo en 'borrador'; "
-    "'sin_plan' si no tiene ninguna. Las tutorías no se incluyen."
+    "planificada en el periodo; solo en borrador si sus experiencias están todas en borrador; "
+    "sin plan si no tiene ninguna. Las tutorías no se incluyen."
 )
 GROUPINGS = ("area", "seccion", "clase")
 
