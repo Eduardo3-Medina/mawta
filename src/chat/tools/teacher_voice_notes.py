@@ -301,6 +301,7 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
             "duracion_total_min": total_duration_min,
             # Summed here so the model never adds up the teachers' rows.
             "notas_atribuidas": all_attributed,
+            "porcentaje_atribuidas": levels.percent(all_attributed, len(notes)),
             "notas_pendientes_atribucion": all_pending,
             "porcentaje_pendientes_atribucion": levels.percent(all_pending, len(notes)),
         },

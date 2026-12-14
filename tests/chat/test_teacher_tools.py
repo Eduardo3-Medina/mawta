@@ -268,6 +268,9 @@ async def test_teacher_voice_notes_finds_zero_note_teachers_and_unfiltered_trans
     rows = summary.result["filas"]
     assert totals["notas_atribuidas"] == sum(r["atribuidas"] for r in rows)
     assert totals["notas_pendientes_atribucion"] == sum(r["pendientes_atribucion"] for r in rows)
+    assert totals["porcentaje_atribuidas"] == round(
+        100 * totals["notas_atribuidas"] / totals["total_notas"], 1
+    )
     assert totals["porcentaje_pendientes_atribucion"] == round(
         100 * totals["notas_pendientes_atribucion"] / totals["total_notas"], 1
     )
