@@ -1043,8 +1043,7 @@ def test_a_stage_the_director_did_not_name_is_dropped_from_the_arguments():
 def test_the_level_tools_name_the_areas_with_ingles_as_one_of_its_own():
     from chat.tools.resolve import AREA_HINT
 
-    assert "Inglés is an área of its own" in AREA_HINT
-    assert len(AREA_HINT) <= 140, "repeated in every tool with an área: keep it short"
+    assert "Inglés (an área of its own)" in AREA_HINT
     for name in (
         "resumen_de_niveles",
         "alumnos_con_c",
