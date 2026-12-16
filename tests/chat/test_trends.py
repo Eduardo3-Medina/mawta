@@ -124,16 +124,21 @@ async def test_logro_trend_covers_all_three_periods_with_levels_and_emits_lineas
     assert res["periodo_inicial"] == "Bimestre I"
     assert res["periodo_final"] == "Bimestre III"
     assert [p["etiqueta"] for p in res["por_periodo"]] == ["B-I", "B-II", "B-III"]
-    assert "porcentaje_logro" in res["variacion_total"]
+    assert "porcentaje_logro" not in res["por_periodo"][0]
+    assert set(res["variacion_total"].keys()) >= {"var_AD_pp", "var_A_pp", "var_B_pp", "var_C_pp"}
+    assert "que_muestra_el_grafico" in res
     assert len(res["variaciones_por_tramo"]) == 2
     assert res["bloque_mostrado"] is True
 
     assert len(out.blocks) == 1
     block = out.blocks[0]
     assert block["tipo"] == "lineas"
+    assert block["titulo"] == "Evolución de niveles de logro: B-I a B-III"
+    assert "—" not in block["titulo"]
+    assert "A+AD" not in block["titulo"]
     assert block["eje_x"] == ["B-I", "B-II", "B-III"]
     assert block["unidad"] == "%"
-    assert [s["tono"] for s in block["series"]] == ["ad", "c"]
+    assert [s["tono"] for s in block["series"]] == ["ad", "a", "b", "c"]
     assert all(len(s["valores"]) == 3 for s in block["series"])
     assert block["categorias"] == ["AD", "A", "B", "C"]
     assert len(block["por_periodo_niveles"]) == 3
@@ -155,11 +160,12 @@ async def test_logro_trend_grouped_by_area_preserves_null_gaps_and_respects_most
     assert silent.blocks == []
     assert silent.result["bloque_mostrado"] is False
     assert silent.result["metrica"] == "c"
-    by_area = {row["grupo"]: row["valores_por_periodo"] for row in silent.result["filas"]}
+    by_area = {row["grupo"]: row["niveles_por_periodo"] for row in silent.result["filas"]}
     assert "Matemática" in by_area
     # Areas introduced only in B-III have None in B-I and B-II, never 0.
     assert by_area["Comunicación"]["B-I"] is None
     assert by_area["Comunicación"]["B-III"] is not None
+    assert "porcentaje_logro" not in by_area["Comunicación"]["B-III"]
 
     shown_out = await _call(
         trends_db.app_url,
@@ -168,11 +174,28 @@ async def test_logro_trend_grouped_by_area_preserves_null_gaps_and_respects_most
     )
     shown_block = shown_out.blocks[0]
     assert shown_block["tipo"] == "lineas"
-    assert len(shown_block["series"]) <= 6
-    assert set(shown_block["series_por_metrica"].keys()) == {"logro", "c"}
-    assert len(shown_block["grupos_niveles"]) == len(shown_block["series"])
+    assert shown_block["titulo"] == "Evolución de niveles de logro: B-I a B-III"
+    assert "—" not in shown_block["titulo"]
+    assert "A+AD" not in shown_block["titulo"]
+    # Idea A: evolution chart always plots the accumulated scope AD-C levels (no per-group sub-charts).
+    assert [s["tono"] for s in shown_block["series"]] == ["ad", "a", "b", "c"]
+    assert "grupos_niveles" not in shown_block
+    assert "series_por_metrica" not in shown_block
+    assert len(shown_block["por_periodo_niveles"]) == 3
     assert shown_block["categorias"] == ["AD", "A", "B", "C"]
     assert len(silent.candidate_blocks) == 1 and silent.blocks == []
+
+    # Requesting agrupar_por="competencia" redirects cleanly to accumulated AD/A/B/C totals.
+    by_comp = await _call(
+        trends_db.app_url,
+        {"indicador": "logro", "agrupar_por": "competencia"},
+        show=True,
+    )
+    assert by_comp.result["agrupado_por"] == "total"
+    assert "nota_agrupacion" in by_comp.result
+    assert "por_periodo" in by_comp.result
+    assert "porcentaje_logro" not in by_comp.result["por_periodo"][0]
+    assert by_comp.blocks[0]["titulo"] == "Evolución de niveles de logro: B-I a B-III"
 
 
 async def test_weekly_attendance_trend_groups_by_iso_week_and_computes_exact_rates(
