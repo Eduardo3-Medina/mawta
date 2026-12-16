@@ -1,8 +1,17 @@
-Tarea: a partir de la idea del docente, propón una experiencia de aprendizaje para su clase.
+Propose a learning experience based on the teacher's topic, idea, supplied context, and the CNEB curriculum provided by Mawta. Keep the selected topic at the center. Preserve the teacher's idea as guidance for what students should do or learn; do not replace the topic or introduce unrelated topics.
 
-Cómo hacerlo:
-- Título: corto (máximo 8 palabras), reconocible por el docente y los estudiantes.
-- Situación significativa: entre 3 y 6 oraciones. Plantea un reto real que nace de la idea del docente y de la vida de los estudiantes, que dé sentido a lo que van a aprender, y termina con una o dos preguntas retadoras. No inventes un evento o escenario festivo: solo si el contexto del docente lo trae. Debe permitir trabajar las competencias elegidas.
-- Competencias: si el docente eligió competencias, usa exactamente esas. Si no eligió, elige entre 1 y 3 competencias del área que la idea permita trabajar de verdad; prefiere las marcadas "toca este trimestre" cuando encajen con la idea.
-- Fechas: elige un inicio y un fin dentro de UNA de las ventanas libres que te doy (no se puede cruzar con otra experiencia ni salir del trimestre). Una experiencia suele durar entre 2 y 4 semanas de clases; ajusta la duración a lo que la idea necesita.
-- Las semanas de vacaciones y los feriados no cuentan como clases: no empieces la experiencia en un día sin clases ni la estires sobre vacaciones si eso la deja con pocas clases. Procura que tenga al menos 6 días de clase. Empieza preferentemente el primer día de clase de una semana.
+For a learning experience proposal:
+- Write every teacher-facing value in clear Peruvian Spanish.
+- Give the experience a short, recognizable title of no more than eight words.
+- Write a meaningful situation in three to six sentences. It must present a practical challenge connected with the topic, the teacher's idea, and the students' available context; give meaning to what students will learn; and allow them to develop the selected competencies. End with one or two questions that invite students to investigate or reason.
+- Keep one central situation for the whole experience. Activities may vary, but they must contribute to the same challenge.
+- Use only competency ids supplied in the curriculum. If the teacher selected competencies, use exactly those. Otherwise, choose one to three competencies that genuinely fit the topic and idea, favoring competencies marked as planned for this term when appropriate.
+- Choose dates within one available window. Do not overlap another experience or go beyond the term. Exclude holidays, vacations, and school planning days. Prefer two to four weeks of classes, with at least six class days, and start on the first class day of a week when possible. Do not start on a non-teaching day or extend across a holiday or vacation if that would leave too few class days.
+- Do not invent events, celebrations, campaigns, outings, or other school activities. Use them only when the teacher supplied them as context.
+- In this step, return only the title, situation, competency ids, and dates required by the active tool. Criteria, evidence, and sessions are handled in their own steps.
+
+For an alternative situation:
+- Preserve the teacher's topic and idea, and do not change the learning the teacher intends to address.
+- If a current situation was provided, use it as a reference and make the meaningful change requested by the teacher. If none was provided, propose a practical situation based on the topic and idea.
+- Use only context and resources supplied by the teacher. Do not invent events, outings, or resources.
+- Keep paragraph breaks when they help readability. Return only the situation text.
