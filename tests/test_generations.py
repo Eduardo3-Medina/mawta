@@ -97,6 +97,7 @@ async def test_experience_proposal_from_an_idea(
     path = f"/api/v1/classes/{p.class_id}/experience-proposals"
     body = {
         "term_id": str(FX.term_ii),
+        "topic_text": "Precios y ganancias",
         "idea_text": "Una feria de emprendimiento donde calculen precios y ganancias",
         "competency_ids": [str(FX.competency_c1)],
     }
@@ -123,7 +124,12 @@ async def test_experience_proposal_from_an_idea(
     await must_run(new_runner(agent_client, model), gen["id"])
 
     sent = model.calls[0]
-    assert "feria de emprendimiento" in sent.prompt and str(FX.competency_c1) in sent.prompt
+    assert "<teacher_topic>\nPrecios y ganancias\n</teacher_topic>" in sent.prompt
+    assert (
+        "<teacher_idea>\nUna feria de emprendimiento donde calculen precios y ganancias"
+        "\n</teacher_idea>" in sent.prompt
+    )
+    assert str(FX.competency_c1) in sent.prompt
     assert sent.tool.name == "proponer_experiencia"
 
     got = await get_generation(p, gen["id"])
@@ -153,6 +159,88 @@ async def test_experience_proposal_from_an_idea(
     )
     row = returned(await cur.fetchone())
     assert row["tokens"] == 1500
+
+
+async def test_experience_alternative_uses_topic_and_idea(gplanner: Planner, agent_client: Client):
+    p = gplanner
+    path = f"/api/v1/classes/{p.class_id}/experience-proposals"
+    alternative = await request_generation(
+        p,
+        path,
+        {
+            "term_id": str(FX.term_ii),
+            "topic_text": "Números enteros",
+            "idea_text": "Representarán ganancias y pérdidas en una recta numérica.",
+            "mode": "alternative",
+            "revision_request": "Hazlo dentro del aula, en parejas.",
+            "current_situation": "Los estudiantes resolverán ejemplos en el patio.",
+        },
+    )
+    alternative_model = Fake(
+        replies=[
+            reply(
+                {
+                    "situation_text": "En parejas, resolverán tarjetas de ganancias y pérdidas.\n"
+                    "Después representarán cada resultado en una recta numérica."
+                }
+            )
+        ]
+    )
+    await must_run(new_runner(agent_client, alternative_model), alternative["id"])
+    result = (await get_generation(p, alternative["id"]))["result"]["alternative"]
+    assert result["situation_text"].count("\n") == 1
+    assert alternative_model.calls[0].tool.name == "proponer_situacion_alternativa"
+    assert "<teacher_topic>\nNúmeros enteros\n</teacher_topic>" in (
+        alternative_model.calls[0].prompt
+    )
+    assert "<teacher_idea>\nRepresentarán ganancias y pérdidas" in (
+        alternative_model.calls[0].prompt
+    )
+
+
+async def test_experience_proposal_rejects_conversation_mode(gplanner: Planner):
+    p = gplanner
+    path = f"/api/v1/classes/{p.class_id}/experience-proposals"
+    want_error(
+        await p.call(
+            "POST",
+            path,
+            {"term_id": str(FX.term_ii), "topic_text": "Enteros", "mode": "unknown"},
+        ),
+        400,
+        "invalid_mode",
+    )
+    want_error(
+        await p.call(
+            "POST",
+            path,
+            {"term_id": str(FX.term_ii), "topic_text": "Enteros", "mode": "conversation"},
+        ),
+        400,
+        "invalid_mode",
+    )
+
+
+@pytest.mark.parametrize(
+    ("body", "code"),
+    [
+        ({"topic_text": "  ", "idea_text": "\t"}, "missing_topic_and_idea"),
+        ({"topic_text": "x" * 201}, "topic_too_long"),
+        ({"idea_text": "x" * 3001}, "idea_too_long"),
+        ({"topic_text": "Enteros", "current_situation": "x" * 3001}, "current_situation_too_long"),
+        ({"topic_text": "Enteros", "revision_request": "x" * 501}, "revision_request_too_long"),
+    ],
+)
+async def test_experience_proposal_validates_teacher_text_lengths(
+    gplanner: Planner, body: dict[str, str], code: str
+):
+    p = gplanner
+    payload = {"term_id": str(FX.term_ii), **body}
+    want_error(
+        await p.call("POST", f"/api/v1/classes/{p.class_id}/experience-proposals", payload),
+        400,
+        code,
+    )
 
 
 async def test_generate_criteria_fills_only_gaps(gplanner: Planner, agent_client: Client):
