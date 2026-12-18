@@ -193,7 +193,7 @@ async def prepare(conn: AsyncConnection, gen: dict[str, Any]) -> Prepared:
             system=system("experience", "\n".join(ctx)),
             prompt="\n".join(pr) + "\n",
             tool=_tool_for_mode(mode),
-            max_tokens=2800 if mode == "proposal" else 900,
+            max_tokens=2800,
         ),
         state=_State(
             offered=offered,

@@ -190,6 +190,7 @@ async def test_experience_alternative_uses_topic_and_idea(gplanner: Planner, age
     result = (await get_generation(p, alternative["id"]))["result"]["alternative"]
     assert result["situation_text"].count("\n") == 1
     assert alternative_model.calls[0].tool.name == "proponer_situacion_alternativa"
+    assert alternative_model.calls[0].max_tokens == 2800
     assert "<teacher_topic>\nNúmeros enteros\n</teacher_topic>" in (
         alternative_model.calls[0].prompt
     )
