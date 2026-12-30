@@ -336,7 +336,8 @@ async def test_the_checkpoint_never_keeps_the_rejected_draft(
             default=repr,
             ensure_ascii=False,
         )
-        assert "4817" not in dumped and "Automatic review" not in dumped
+        # The draft's words, not its bare number: LangGraph's channel versions are random digits.
+        assert "4817 alumnos" not in dumped and "Automatic review" not in dumped
 
     # The next question's history has the fixed answer only.
     fake_llm.script(text_turn("Son de turno mañana."))
@@ -576,8 +577,55 @@ async def test_plain_count_question_does_not_rescue_unasked_block(
 
     events = await ask(client, me, thread, "¿Cuántas C hay en el colegio?")
 
-    assert [e["tipo"] for e in events if e["tipo"] not in ("estado", "texto", "fin")] == []
+    # The chart is only offered (sugerencias_visuales), never drawn.
+    shown = [e["tipo"] for e in events if e["tipo"] not in ("estado", "texto", "fin")]
+    assert shown == ["sugerencias_visuales"]
     assert outcomes(tracer) == [("passed", None)]
+
+
+async def test_verifier_fixes_se_muestra_arriba_locally_without_extra_model_call(
+    chat_client_for: Any, session: Session, fake_llm: FakeLLM
+):
+    tracer = RecordingTracer()
+    client = await verified_client(chat_client_for, fake_llm, tracer)
+    me = await session(ANA)
+    thread = await new_thread(client, me)
+    fake_llm.script(
+        tool_turn(name="resumen_de_niveles", arguments='{"mostrar_bloque": true}'),
+        text_turn("En el Bimestre III hay 18 niveles en C. El detalle se muestra arriba."),
+    )
+
+    events = await ask(client, me, thread, "Muéstrame un gráfico de niveles de logro")
+
+    expected = "En el Bimestre III hay 18 niveles en C. El detalle se muestra abajo."
+    assert len(fake_llm.calls) == 2
+    assert answer_of(events) == expected
+    assert REVIEWING not in [e.get("texto") for e in events]
+    assert await saved_text(client, me, thread) == [expected]
+    assert outcomes(tracer) == [("repairing_locally", None), ("repaired", None)]
+    first, second = tracer.questions[0].verifications
+    assert first["violations"] == [{"rule": "posicion_de_bloque", "items": ["se muestra arriba"]}]
+    assert (second["attempt"], second["violations"], second["local"]) == (0, [], True)
+
+
+async def test_explicit_table_request_projects_visual_block_to_standalone_table(
+    chat_client_for: Any, session: Session, fake_llm: FakeLLM
+):
+    tracer = RecordingTracer()
+    client = await verified_client(chat_client_for, fake_llm, tracer)
+    me = await session(ANA)
+    thread = await new_thread(client, me)
+    fake_llm.script(
+        tool_turn(name="resumen_de_niveles", arguments='{"mostrar_bloque": true}'),
+        text_turn("En el Bimestre III hay 18 niveles en C."),
+    )
+
+    events = await ask(client, me, thread, "Muéstrame en tabla los niveles de logro")
+
+    assert [e["tipo"] for e in events if e["tipo"] == "tabla"] == ["tabla"]
+    assert not any(e["tipo"] == "barras_apiladas" for e in events)
+    messages = (await client.get(f"/threads/{thread}/messages", headers=me)).json()
+    assert [b["tipo"] for b in messages[-1]["blocks"]] == ["texto", "tabla"]
 
 
 # --- fixes with no model --------------------------------------------------------------------

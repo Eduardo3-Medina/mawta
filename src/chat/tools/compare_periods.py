@@ -19,10 +19,11 @@ from chat.tools.base import (
 
 RULE = (
     "Compara los niveles de logro vigentes registrados en cada periodo, en el mismo alcance. Los "
-    "porcentajes son sobre los niveles de cada periodo (alumno × competencia); porcentaje_logro "
-    "= A + AD. variacion = periodo final − periodo inicial: en puntos porcentuales para los "
-    "porcentajes y en alumnos para los conteos de alumnos. La matrícula y las competencias "
-    "trabajadas pueden cambiar de un periodo a otro. Sin nivel no se cuenta y nunca es C."
+    "porcentajes son sobre los niveles de cada periodo (alumno × competencia) para cada nivel "
+    "oficial (AD, A, B y C) por separado; nunca agrupes niveles en A + AD. variacion = periodo "
+    "final − periodo inicial: en puntos porcentuales para los porcentajes y en alumnos para los "
+    "conteos de alumnos. La matrícula y las competencias trabajadas pueden cambiar de un periodo "
+    "a otro. Sin nivel no se cuenta y nunca es C."
 )
 
 
@@ -57,9 +58,9 @@ def _delta_group(
     change = variation(before, after) if before and after else {}
     return {
         "etiqueta": name,
-        "logro_inicial": pb.get("porcentaje_logro"),
-        "logro_final": pa.get("porcentaje_logro"),
-        "var_logro": change.get("porcentaje_logro") if change else None,
+        "logro_inicial": None,
+        "logro_final": None,
+        "var_logro": None,
         "c_inicial": pb.get("porcentaje_C"),
         "c_final": pa.get("porcentaje_C"),
         "var_c": change.get("porcentaje_C") if change else None,
@@ -125,7 +126,7 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
     if isinstance(picked, str):
         return ToolOutcome(result={"sin_datos": picked})
     first, second = picked
-    agrupar_por = args.get("agrupar_por") or levels.default_grouping(scope)
+    agrupar_por = args.get("agrupar_por") or "area"
     before = await levels.summarize(conn, first, scope, agrupar_por)
     after = await levels.summarize(conn, second, scope, agrupar_por)
 
@@ -173,13 +174,32 @@ async def run(conn: AsyncConnection, args: Args) -> ToolOutcome:
         result["periodos_sin_niveles"] = missing_terms
 
     a, b = resolve.label(first), resolve.label(second)
+    # When comparing by competency and no competency appears in both periods, plot the accumulated
+    # scope so the chart actually compares both periods side by side.
+    no_overlapping_competencies = (
+        agrupar_por == "competencia"
+        and bool(before.groups)
+        and bool(after.groups)
+        and len(only_one) == len(names)
+    )
+    if no_overlapping_competencies:
+        scope_label = scope.area["subject_name"] if scope.area else scope.describe()
+        title = f"Comparación {a} → {b}: {scope_label}"
+        chart_groups = [_delta_group(scope_label, total_before, total_after)]
+    else:
+        title = (
+            f"Comparación {a} → {b}: {names[0]}"
+            if len(names) == 1
+            else f"Comparación {a} → {b} por {levels.GROUPING_LABEL[agrupar_por]}"
+        )
+        chart_groups = [_delta_group(n, before.group(n), after.group(n)) for n in names]
 
     chart = (
         blocks.delta_bars(
-            f"Comparación {a} → {b} por {levels.GROUPING_LABEL[agrupar_por]}",
+            title,
             a,
             b,
-            [_delta_group(n, before.group(n), after.group(n)) for n in names],
+            chart_groups,
             _delta_group("Total", total_before, total_after),
             f"{first['name']} → {second['name']} · {scope.describe()}. Porcentajes sobre los "
             "niveles de cada periodo (alumno × competencia); variación en puntos porcentuales. "
@@ -198,7 +218,7 @@ TOOL = Tool(
         "Compares the achievement levels of two periods in the same scope (the whole school, a "
         "grade, a section and/or an área), grouped by área, competency or section. For each "
         "group and for the total it gives both periods (counts, porcentaje_AD/A/B/C, "
-        "porcentaje_logro = A + AD, alumnos, alumnos_con_C) and their variacion (final − "
+        "alumnos, alumnos_con_C) and their variacion (final − "
         "initial): in percentage points for the percentages, in students for alumnos_con_C and "
         "alumnos_evaluados. Copy the variations as given; never subtract figures yourself. "
         "Defaults to the last two periods with levels; with one period named, compares it with "
@@ -220,8 +240,9 @@ TOOL = Tool(
         "seccion": Param(resolve.SECCION_HINT),
         "area": Param(resolve.AREA_HINT),
         "agrupar_por": Param(
-            'One row per "area", per "competencia" or per "seccion". Default: per área, or per '
-            "competency when an área is given.",
+            'One row per "area", per "competencia" or per "seccion". Default: "area" '
+            "(producing one combined comparison when filtered to a single área); pass "
+            '"competencia" only when the director explicitly asks for a per-competency comparison.',
             enum=levels.GROUPING_NAMES,
         ),
         "mostrar_bloque": MOSTRAR_BLOQUE,

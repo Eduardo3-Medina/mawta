@@ -63,7 +63,9 @@ from langgraph.graph import END, START, StateGraph
 
 from chat.answer_rules import (
     director_requested_full_list,
+    director_requested_table,
     director_requested_visual,
+    fix_block_position,
     promises_visual_block,
 )
 from chat.compaction import compact_messages, is_empty_answer, sanitize_messages
@@ -92,17 +94,19 @@ from chat.tools import (
     run_tool,
     scoped_tools,
 )
-from chat.tools.blocks import is_large_block
+from chat.tools.blocks import as_table, is_large_block, visual_suggestions
 from chat.tools.resolve import drop_unsaid_stage
 from chat.tools.scope import NO_TOOL_TOOL, OUT_OF_SCOPE, OUT_OF_SCOPE_TOOL
 from chat.tracing import QuestionTrace, no_question
 from chat.verifier import (
     answer_sources,
     correction,
+    fix_local_rules,
     strip_correction_preamble,
-    unnumber_lists,
     verify_answer,
 )
+
+_LOCAL_REPAIR_RULES = frozenset({"lista_de_personas", "posicion_de_bloque"})
 
 log = logging.getLogger(__name__)
 
@@ -114,6 +118,12 @@ CUT_OFF = "La respuesta quedó incompleta. Intenta preguntarlo de forma más bre
 WRITING = "Redactando la respuesta…"
 
 REVIEWING = "Revisando la respuesta…"
+VISUAL_TOOL_RETRY = (
+    "[Sistema] El director pidió explícitamente ver un gráfico o tabla, pero no llamaste a "
+    "ninguna herramienta de datos en este turno. Reutilizar cifras de mensajes anteriores no "
+    "dibuja ningún bloque en la pantalla. Llama ahora a la herramienta de datos correspondiente "
+    "con mostrar_bloque=true."
+)
 
 # What starts the repair instruction the model reads after its draft. It goes as a user message
 # (Qwen's chat templates reject a system message after the first one), so it says it is not the
@@ -269,6 +279,12 @@ def _last_question(messages: list[dict[str, Any]]) -> str:
     return ""
 
 
+def _finalize_block(block: dict[str, Any], question: str) -> dict[str, Any]:
+    """When the director explicitly asked for a table (and not a chart), convert visual blocks into
+    a standalone `tabla` block so tables render directly without chart chrome or toggles."""
+    return as_table(block) if director_requested_table(question) else block
+
+
 def _select_rescued_block(
     question: str,
     answer_text: str,
@@ -295,6 +311,34 @@ def _select_rescued_block(
         elif asked_visual or promised:
             return block
     return None
+
+
+def _last_round_without_answer(messages: list[dict[str, Any]]) -> bool:
+    """Whether a tool of the question's last round asked to clarify or had no data: the answer is
+    then a question or a "no data", not a reading of an earlier candidate block. A clarification
+    the model already settled with another call does not count."""
+    for message in reversed(messages):
+        if message.get("role") != "tool":
+            return False
+        try:
+            result = json.loads(message["content"])
+        except ValueError:
+            continue
+        if isinstance(result, dict) and {"necesita_aclaracion", "sin_datos"} & result.keys():
+            return True
+    return False
+
+
+def _suggest_visuals(state: ChatState, emitted: int, writer: Callable[[Any], None]) -> None:
+    """After a final answer that showed no block, offer the chart a silent call left behind. It has
+    its own kind and leaves emitted_blocks alone: nothing is drawn until the director clicks, so
+    neither the verifier nor the evaluation may take it for a shown block. `state` is the one the
+    node received: its messages end with the last tool round."""
+    if emitted > 0 or _last_round_without_answer(state["messages"]):
+        return
+    suggestion = visual_suggestions(state.get("candidate_blocks") or [])
+    if suggestion is not None:
+        writer({"kind": "visual_suggestions", "block": suggestion})
 
 
 def build_graph(
@@ -462,16 +506,72 @@ def build_graph(
         # Sanitize first, so the compaction counts only real turns.
         history = compact_messages(sanitize_messages(state["messages"]))
         system = system_prompt(state, configurable)
-        turn = await llm.respond(system, history, scoped_tools(state.get("tool_names")), guard.feed)
+        available_tools = scoped_tools(state.get("tool_names"))
+        turn = await llm.respond(system, history, available_tools, guard.feed)
         turn = guard.finish(turn)
+        calls_used = 1
+        held_text = "".join(held)
+        question = _last_question(state["messages"])
+        # If the director explicitly asked for a chart/table and the model answered on turn 0
+        # without calling any tool (e.g. recycling numbers from earlier turns), nudge once so
+        # it invokes a data tool with mostrar_bloque=true. Clarifying questions without a chart
+        # promise pass through untouched.
+        if (
+            state["model_calls"] == 0
+            and state["model_calls"] + 1 < max_model_calls
+            and bool(available_tools)
+            and not has_tool_calls(turn.message)
+            and turn.stop_reason not in NOT_VERIFIED
+            and not is_empty_answer(turn.message)
+            and director_requested_visual(question)
+            and (promises_visual_block(held_text) is not None or "?" not in held_text)
+        ):
+            _trace(configurable).model_turn(turn)
+            writer(
+                {
+                    "kind": "usage",
+                    "model": turn.model,
+                    "input_tokens": turn.input_tokens,
+                    "output_tokens": turn.output_tokens,
+                }
+            )
+            held = []
+            guard = ScopeTextGuard(held.append)
+            retry_history = [
+                *history,
+                turn.message,
+                {"role": "user", "content": VISUAL_TOOL_RETRY},
+            ]
+            turn = await llm.respond(system, retry_history, available_tools, guard.feed)
+            turn = guard.finish(turn)
+            held_text = "".join(held)
+            calls_used += 1
         # With the verifier, a final answer is released into `released` instead of the stream:
         # the verifier emits it once it passes. A cut or refused turn is never held, so its text
         # still goes out before its error.
         released: list[str] = []
         defer = verify and turn.stop_reason not in NOT_VERIFIED
+        emitted = state.get("emitted_blocks") or 0
+        rescued_now: dict[str, Any] | None = None
+        if not defer and not has_tool_calls(turn.message) and turn.stop_reason not in NOT_VERIFIED:
+            if emitted == 0:
+                rescued_now = _select_rescued_block(
+                    question,
+                    held_text,
+                    state.get("candidate_blocks") or [],
+                )
+                if rescued_now is not None:
+                    rescued_now = _finalize_block(rescued_now, question)
+            if emitted > 0 or rescued_now is not None:
+                fixed_text = fix_block_position(held_text)
+                if fixed_text != held_text:
+                    held_text = fixed_text
+                    turn = dataclasses.replace(
+                        turn, message={**turn.message, "content": fixed_text}
+                    )
         turn = hold_turn_text(
             turn,
-            "".join(held),
+            held_text,
             released.append if defer else lambda text: writer({"kind": "text", "delta": text}),
         )
         _trace(configurable).model_turn(turn)
@@ -487,12 +587,12 @@ def build_graph(
             # An empty stream is a failure, not an answer: the director gets the error and
             # «Reintentar», the bank marks it parcial, and the history keeps no empty message.
             writer({"kind": "error", "codigo": "respuesta_vacia", "mensaje": EMPTY_ANSWER})
-            return {"model_calls": state["model_calls"] + 1, "stop_reason": "vacia"}
+            return {"model_calls": state["model_calls"] + calls_used, "stop_reason": "vacia"}
         if defer and not has_tool_calls(turn.message):
             # The final draft waits for the verifier; the history gets it only from there.
             return {
                 "pending_answer": PendingAnswer(turn.message, "".join(released), turn.stop_reason),
-                "model_calls": state["model_calls"] + 1,
+                "model_calls": state["model_calls"] + calls_used,
                 "stop_reason": turn.stop_reason,
             }
         if turn.stop_reason == "content_filter":
@@ -505,25 +605,14 @@ def build_graph(
             )
         elif turn.stop_reason == "length" and not has_tool_calls(turn.message):
             writer({"kind": "error", "codigo": "cortada", "mensaje": CUT_OFF})
-        emitted = state.get("emitted_blocks") or 0
-        if (
-            not defer
-            and not has_tool_calls(turn.message)
-            and turn.stop_reason not in NOT_VERIFIED
-            and emitted == 0
-        ):
-            final_text = str(turn.message.get("content") or "")
-            rescued = _select_rescued_block(
-                _last_question(state["messages"]),
-                final_text,
-                state.get("candidate_blocks") or [],
-            )
-            if rescued is not None:
-                writer({"kind": "block", "block": rescued})
-                emitted = 1
+        if rescued_now is not None:
+            writer({"kind": "block", "block": rescued_now})
+            emitted = 1
+        if not has_tool_calls(turn.message) and turn.stop_reason not in NOT_VERIFIED:
+            _suggest_visuals(state, emitted, writer)
         return {
             "messages": [turn.message],
-            "model_calls": state["model_calls"] + 1,
+            "model_calls": state["model_calls"] + calls_used,
             "stop_reason": turn.stop_reason,
             "emitted_blocks": emitted,
         }
@@ -603,20 +692,20 @@ def build_graph(
         attempt = state.get("repair_attempts") or 0
         emitted = state.get("emitted_blocks") or 0
         candidates = state.get("candidate_blocks") or []
-        rescued = (
-            None
-            if emitted > 0
-            else _select_rescued_block(_last_question(state["messages"]), pending.text, candidates)
-        )
+        question = _last_question(state["messages"])
+        rescued = None if emitted > 0 else _select_rescued_block(question, pending.text, candidates)
+        if rescued is not None:
+            rescued = _finalize_block(rescued, question)
         results, sources = answer_sources(state["messages"], configurable.get("school"))
         has_block = bool(emitted > 0 or rescued is not None)
         violations = verify_answer(
             pending.text, results=results, sources=sources, has_block=has_block
         )
         local = False
-        if violations and all(v.rule == "lista_de_personas" for v in violations):
-            # A numbered list of people is fixed without the model: its lines become bullets.
-            text = unnumber_lists(pending.text)
+        if violations and all(v.rule in _LOCAL_REPAIR_RULES for v in violations):
+            # Numbered lists of people and "se muestra arriba" block-position slips are fixed
+            # deterministically without another model call.
+            text = fix_local_rules(pending.text, violations)
             if not verify_answer(text, results=results, sources=sources, has_block=has_block):
                 first = {
                     "attempt": attempt,
@@ -653,6 +742,7 @@ def build_graph(
             writer({"kind": "block", "block": rescued})
             emitted = 1
         writer({"kind": "text", "delta": pending.text})
+        _suggest_visuals(state, emitted, writer)
         return {
             "messages": [pending.message],
             "pending_answer": None,
@@ -772,6 +862,7 @@ def build_graph(
         results = []
         emitted = state.get("emitted_blocks") or 0
         candidates = list(state.get("candidate_blocks") or [])
+        question = _last_question(state["messages"])
         for call, tool_in, outcome in outcomes:
             name = call["function"]["name"]
             # Only a call that asked to show its block reaches the director immediately; blocks
@@ -779,7 +870,7 @@ def build_graph(
             # director asked for a visual or the final answer promises one below.
             if block_requested(tool_in) and outcome.blocks:
                 for shown in outcome.blocks:
-                    writer({"kind": "block", "block": shown})
+                    writer({"kind": "block", "block": _finalize_block(shown, question)})
                 emitted += len(outcome.blocks)
             elif outcome.candidate_blocks:
                 candidates.extend(outcome.candidate_blocks)

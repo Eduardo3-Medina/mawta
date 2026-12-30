@@ -18,6 +18,7 @@ from mawta_schema.tables import (
     Section,
     Subject,
 )
+from repo import session_lifecycle as lifecycle
 
 
 async def school_today(conn: AsyncConnection) -> date:
@@ -80,6 +81,9 @@ _SESSION = (
     ClassSession.status,
     ClassSession.room,
     ClassSession.topic,
+    lifecycle.deadline().label("start_deadline"),
+    lifecycle.missed().label("missed"),
+    ClassSession.end_source,
 )
 
 
@@ -92,6 +96,9 @@ def _session(row: Any, by_id: dict[UUID, dict[str, Any]]) -> dict[str, Any]:
         "status": row["status"],
         "room": row["room"],
         "topic": row["topic"],
+        "start_deadline": row["start_deadline"],
+        "missed": row["missed"],
+        "end_source": row["end_source"],
     }
 
 
