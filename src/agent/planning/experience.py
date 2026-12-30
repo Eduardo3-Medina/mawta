@@ -13,7 +13,6 @@ from agent.llm import Tool
 from agent.planning import (
     clean,
     decode,
-    strings_of,
     system,
     text_of,
     unprocessable,
@@ -23,7 +22,6 @@ from repo import planning_plan as plan_repo
 
 @dataclass
 class _State:
-    offered: set[UUID]
     chosen: list[UUID]
     term: plan_repo.PlanTerm
     mode: str
@@ -67,38 +65,18 @@ def _tool_for_mode(mode: str) -> Tool:
     )
 
 
-def _status_text(status: str) -> str:
-    return {
-        "toca": "planned for this term",
-        "planificada": "already covered this term",
-    }.get(status, "can wait")
-
-
 async def prepare(conn: AsyncConnection, gen: dict[str, Any]) -> Prepared:
     inp: dict[str, Any] = gen["input"] or {}
     try:
         term_id = UUID(inp["term_id"]) if inp.get("term_id") else None
         competency_ids: list[Any] = inp.get("competency_ids") or []
         chosen = [UUID(s) for s in competency_ids]
-        topic_text: Any = inp.get("topic_text") or ""
-        idea_text: Any = inp.get("idea_text") or ""
-        context_text: Any = inp.get("context_text") or ""
         mode: Any = inp.get("mode") or "proposal"
         current_situation: Any = inp.get("current_situation") or ""
         revision_request: Any = inp.get("revision_request") or ""
-        if not all(
-            isinstance(v, str)
-            for v in (
-                topic_text,
-                idea_text,
-                context_text,
-                mode,
-                current_situation,
-                revision_request,
-            )
-        ):
+        if not all(isinstance(v, str) for v in (mode, current_situation, revision_request)):
             raise ValueError
-        if mode not in {"proposal", "alternative"} or not (topic_text.strip() or idea_text.strip()):
+        if mode not in {"proposal", "alternative"} or not chosen:
             raise ValueError
     except (ValueError, TypeError, AttributeError):
         raise unprocessable("bad_request", "el pedido de propuesta no es válido") from None
@@ -114,19 +92,21 @@ async def prepare(conn: AsyncConnection, gen: dict[str, Any]) -> Prepared:
             "no_free_weeks", "No quedan semanas libres en este periodo para una experiencia nueva."
         )
 
-    offered = {c["id"] for c in cur["competencies"]}
+    by_id = {c["id"]: c for c in cur["competencies"]}
+    ctx = [f'<curriculum grade="{cur["grade"]["code"]}" cycle="{cur["grade"]["cycle"]}">']
     for cid in chosen:
-        if cid not in offered:
+        if cid not in by_id:
             raise unprocessable(
                 "competency_not_in_subject", "esa competencia no es del área de esta clase"
             )
-    status = {c["id"]: c["status"] for c in plan["competencies"]}
-
-    ctx = [f'<curriculum grade="{cur["grade"]["code"]}">']
-    for c in cur["competencies"]:
-        ctx.append(f"Competency id={c['id']}: {c['name']}")
-        ctx += [f"  - Capability: {cap['name']}" for cap in c["capabilities"]]
-        ctx += [f"  - Grade performance: {p['text']}" for p in c["performances"]]
+        c = by_id[cid]
+        standard = c["standard"]
+        if not standard or not standard["text"].strip():
+            raise unprocessable(
+                "no_standard", "Falta el estándar de una competencia para este ciclo."
+            )
+        ctx.append(f"Competency id={cid}: {c['name']}")
+        ctx.append(f"Cycle standard: {standard['text']}")
     ctx.append("</curriculum>")
 
     pr: list[str] = []
@@ -145,37 +125,15 @@ async def prepare(conn: AsyncConnection, gen: dict[str, Any]) -> Prepared:
                     pr.append(f"- {n['from']}: {label}")
                 else:
                     pr.append(f"- {n['from']} through {n['to']}: {label}")
-        pr += ["", "Annual competency coverage:"]
-        pr += [
-            f"- id={c['id']} {c['name']}: {_status_text(status.get(c['id'], ''))}"
-            for c in cur["competencies"]
-        ]
-    if chosen:
-        pr += [
-            "",
-            "Competencies selected by the teacher (use these exact ids): "
-            + ", ".join(str(i) for i in chosen),
-        ]
-    elif mode == "proposal":
-        pr += [
-            "",
-            "The teacher did not select competencies. Choose one to three that genuinely fit the topic and idea.",
-        ]
-    if topic_text.strip():
-        pr += ["", f"<teacher_topic>\n{topic_text.strip()}\n</teacher_topic>"]
-    if idea_text.strip():
-        pr += ["", f"<teacher_idea>\n{idea_text.strip()}\n</teacher_idea>"]
-    if context_text.strip():
-        pr += ["", f"<teacher_context>\n{context_text.strip()}\n</teacher_context>"]
-    else:
-        pr += [
-            "",
-            "The teacher provided no context. Do not invent a school event, celebration, campaign, or social activity.",
-        ]
+    pr += [
+        "",
+        "Use exactly these competencies and their complete cycle standards: "
+        + ", ".join(str(i) for i in chosen),
+    ]
     if mode == "alternative":
         pr += [
             "",
-            "Mode: alternative situation. Write teacher-facing text in clear Peruvian Spanish. Preserve the teacher's topic and idea, and do not change the intended learning.",
+            "Mode: alternative situation. Write teacher-facing text in clear Peruvian Spanish. Preserve the selected competencies and cycle standards.",
         ]
         if current_situation.strip():
             pr.append(f"<current_situation>\n{current_situation.strip()}\n</current_situation>")
@@ -196,7 +154,6 @@ async def prepare(conn: AsyncConnection, gen: dict[str, Any]) -> Prepared:
             max_tokens=2800 if mode == "proposal" else 900,
         ),
         state=_State(
-            offered=offered,
             chosen=chosen,
             term=term,
             mode=mode,
@@ -215,28 +172,11 @@ async def apply(conn: AsyncConnection, gen: dict[str, Any], prepared: Prepared, 
 
     title = clean(text_of(a.get("title")))
     situation = text_of(a.get("situation_text")).strip()
-    competency_ids = strings_of(a.get("competency_ids"))
     starts_on, ends_on = text_of(a.get("starts_on")), text_of(a.get("ends_on"))
     if not title or not situation:
         raise InvalidAnswer("title y situation_text son obligatorios y no pueden ir vacíos")
 
-    competencies = list(st.chosen)
-    if not competencies:
-        seen: set[UUID] = set()
-        for s in competency_ids:
-            try:
-                cid = UUID(s.strip())
-            except ValueError:
-                continue
-            if cid not in st.offered or cid in seen:
-                continue
-            seen.add(cid)
-            competencies.append(cid)
-        if not competencies:
-            raise InvalidAnswer(
-                "competency_ids debe tener al menos un id de competencia de la lista del currículo"
-            )
-
+    competencies = st.chosen
     try:
         start, end = date.fromisoformat(starts_on.strip()), date.fromisoformat(ends_on.strip())
     except ValueError:

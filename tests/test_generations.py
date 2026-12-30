@@ -76,7 +76,7 @@ async def test_generation_routes_need_the_agent(planner: Planner):
     exp = await planner.create_experience("2026-05-18", "2026-05-29", FX.competency_c1)
     body = {
         "term_id": str(FX.term_ii),
-        "idea_text": "una feria",
+        "competency_ids": [str(FX.competency_c1)],
         "competency_id": str(FX.competency_c1),
     }
     for path in (
@@ -88,7 +88,7 @@ async def test_generation_routes_need_the_agent(planner: Planner):
         want_error(await planner.call("POST", path, body), 503, "agent_unavailable")
 
 
-async def test_experience_proposal_from_an_idea(
+async def test_experience_proposal_from_selected_standards(
     gplanner: Planner, agent_client: Client, admin: Admin
 ):
     p = gplanner
@@ -97,8 +97,6 @@ async def test_experience_proposal_from_an_idea(
     path = f"/api/v1/classes/{p.class_id}/experience-proposals"
     body = {
         "term_id": str(FX.term_ii),
-        "topic_text": "Precios y ganancias",
-        "idea_text": "Una feria de emprendimiento donde calculen precios y ganancias",
         "competency_ids": [str(FX.competency_c1)],
     }
     gen = await request_generation(p, path, body)
@@ -124,11 +122,8 @@ async def test_experience_proposal_from_an_idea(
     await must_run(new_runner(agent_client, model), gen["id"])
 
     sent = model.calls[0]
-    assert "<teacher_topic>\nPrecios y ganancias\n</teacher_topic>" in sent.prompt
-    assert (
-        "<teacher_idea>\nUna feria de emprendimiento donde calculen precios y ganancias"
-        "\n</teacher_idea>" in sent.prompt
-    )
+    assert "Resuelve problemas referidos a las relaciones entre cantidades." in sent.system[-1].text
+    assert str(FX.competency_c2) not in sent.system[-1].text
     assert str(FX.competency_c1) in sent.prompt
     assert sent.tool.name == "proponer_experiencia"
 
@@ -161,7 +156,9 @@ async def test_experience_proposal_from_an_idea(
     assert row["tokens"] == 1500
 
 
-async def test_experience_alternative_uses_topic_and_idea(gplanner: Planner, agent_client: Client):
+async def test_experience_alternative_uses_only_selected_standards(
+    gplanner: Planner, agent_client: Client
+):
     p = gplanner
     path = f"/api/v1/classes/{p.class_id}/experience-proposals"
     alternative = await request_generation(
@@ -169,6 +166,7 @@ async def test_experience_alternative_uses_topic_and_idea(gplanner: Planner, age
         path,
         {
             "term_id": str(FX.term_ii),
+            "competency_ids": [str(FX.competency_c1)],
             "topic_text": "Números enteros",
             "idea_text": "Representarán ganancias y pérdidas en una recta numérica.",
             "mode": "alternative",
@@ -190,12 +188,10 @@ async def test_experience_alternative_uses_topic_and_idea(gplanner: Planner, age
     result = (await get_generation(p, alternative["id"]))["result"]["alternative"]
     assert result["situation_text"].count("\n") == 1
     assert alternative_model.calls[0].tool.name == "proponer_situacion_alternativa"
-    assert "<teacher_topic>\nNúmeros enteros\n</teacher_topic>" in (
-        alternative_model.calls[0].prompt
-    )
-    assert "<teacher_idea>\nRepresentarán ganancias y pérdidas" in (
-        alternative_model.calls[0].prompt
-    )
+    sent = alternative_model.calls[0]
+    assert "Resuelve problemas referidos a las relaciones entre cantidades." in sent.system[-1].text
+    assert "Números enteros" not in sent.prompt
+    assert "Representarán ganancias" not in sent.prompt
 
 
 async def test_experience_proposal_rejects_conversation_mode(gplanner: Planner):
@@ -224,9 +220,7 @@ async def test_experience_proposal_rejects_conversation_mode(gplanner: Planner):
 @pytest.mark.parametrize(
     ("body", "code"),
     [
-        ({"topic_text": "  ", "idea_text": "\t"}, "missing_topic_and_idea"),
-        ({"topic_text": "x" * 201}, "topic_too_long"),
-        ({"idea_text": "x" * 3001}, "idea_too_long"),
+        ({"topic_text": "Enteros"}, "missing_competencies"),
         ({"topic_text": "Enteros", "current_situation": "x" * 3001}, "current_situation_too_long"),
         ({"topic_text": "Enteros", "revision_request": "x" * 501}, "revision_request_too_long"),
     ],
@@ -473,7 +467,7 @@ async def test_generation_routes_require_an_assignment(gplanner: Planner, caller
     exp = await p.create_experience("2026-05-18", "2026-05-29", FX.competency_c1)
     gen = await request_generation(p, f"/api/v1/experiences/{exp['id']}/sessions/generate")
     routes = [
-        ("POST", f"/api/v1/classes/{p.class_id}/experience-proposals", {"term_id": str(FX.term_ii), "idea_text": "una feria"}),
+        ("POST", f"/api/v1/classes/{p.class_id}/experience-proposals", {"term_id": str(FX.term_ii), "competency_ids": [str(FX.competency_c1)]}),
         ("POST", f"/api/v1/experiences/{exp['id']}/criteria/generate", {"competency_id": str(FX.competency_c1)}),
         ("POST", f"/api/v1/experiences/{exp['id']}/evidences/generate", None),
         ("POST", f"/api/v1/experiences/{exp['id']}/sessions/generate", None),
