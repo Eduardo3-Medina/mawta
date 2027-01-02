@@ -24,23 +24,9 @@ from repo import planning_plan as plan_repo
 class _State:
     chosen: list[UUID]
     term: plan_repo.PlanTerm
-    mode: str
 
 
-def _tool_for_mode(mode: str) -> Tool:
-    """Give each planning mode the smallest response schema it needs."""
-    if mode == "alternative":
-        return Tool(
-            name="proponer_situacion_alternativa",
-            description="Rewrite only the meaningful situation according to the teacher’s request.",
-            properties={
-                "situation_text": {
-                    "type": "string",
-                    "description": "The alternative situation, preserving paragraph breaks when they improve readability.",
-                }
-            },
-            required=["situation_text"],
-        )
+def _proposal_tool() -> Tool:
     return Tool(
         name="proponer_experiencia",
         description="Propose a learning experience for the teacher to review.",
@@ -71,12 +57,7 @@ async def prepare(conn: AsyncConnection, gen: dict[str, Any]) -> Prepared:
         term_id = UUID(inp["term_id"]) if inp.get("term_id") else None
         competency_ids: list[Any] = inp.get("competency_ids") or []
         chosen = [UUID(s) for s in competency_ids]
-        mode: Any = inp.get("mode") or "proposal"
-        current_situation: Any = inp.get("current_situation") or ""
-        revision_request: Any = inp.get("revision_request") or ""
-        if not all(isinstance(v, str) for v in (mode, current_situation, revision_request)):
-            raise ValueError
-        if mode not in {"proposal", "alternative"} or not chosen:
+        if not chosen:
             raise ValueError
     except (ValueError, TypeError, AttributeError):
         raise unprocessable("bad_request", "el pedido de propuesta no es válido") from None
@@ -86,8 +67,8 @@ async def prepare(conn: AsyncConnection, gen: dict[str, Any]) -> Prepared:
         conn, gen["class_id"], term_id or None, datetime.now().date()
     )
     plan = await plan_repo.get_plan(conn, gen["class_id"], term)
-    windows = await usable_windows(conn, gen["class_id"], term) if mode == "proposal" else []
-    if mode == "proposal" and not windows:
+    windows = await usable_windows(conn, gen["class_id"], term)
+    if not windows:
         raise unprocessable(
             "no_free_weeks", "No quedan semanas libres en este periodo para una experiencia nueva."
         )
@@ -110,53 +91,39 @@ async def prepare(conn: AsyncConnection, gen: dict[str, Any]) -> Prepared:
     ctx.append("</curriculum>")
 
     pr: list[str] = []
-    if mode == "proposal":
-        pr = [
-            f"Term: {term.name}, from {term.public()['starts_on']} through {term.public()['ends_on']}.",
-            "",
-            "Available date windows (no other experience scheduled), including class-day counts:",
-            *[f"- {w.starts_on} through {w.ends_on}: {w.class_dates} class days" for w in windows],
-        ]
-        if plan["non_teaching_days"]:
-            pr += ["", "Non-teaching days (holidays, breaks, and school planning days):"]
-            for n in plan["non_teaching_days"]:
-                label = n["label"] if n["label"] is not None else n["kind"]
-                if n["from"] == n["to"]:
-                    pr.append(f"- {n['from']}: {label}")
-                else:
-                    pr.append(f"- {n['from']} through {n['to']}: {label}")
+    pr = [
+        f"Term: {term.name}, from {term.public()['starts_on']} through {term.public()['ends_on']}.",
+        "",
+        "Available date windows (no other experience scheduled), including class-day counts:",
+        *[f"- {w.starts_on} through {w.ends_on}: {w.class_dates} class days" for w in windows],
+    ]
+    if plan["non_teaching_days"]:
+        pr += ["", "Non-teaching days (holidays, breaks, and school planning days):"]
+        for n in plan["non_teaching_days"]:
+            label = n["label"] if n["label"] is not None else n["kind"]
+            if n["from"] == n["to"]:
+                pr.append(f"- {n['from']}: {label}")
+            else:
+                pr.append(f"- {n['from']} through {n['to']}: {label}")
     pr += [
         "",
         "Use exactly these competencies and their complete cycle standards: "
         + ", ".join(str(i) for i in chosen),
     ]
-    if mode == "alternative":
-        pr += [
-            "",
-            "Mode: alternative situation. Write teacher-facing text in clear Peruvian Spanish. Preserve the selected competencies and cycle standards.",
-        ]
-        if current_situation.strip():
-            pr.append(f"<current_situation>\n{current_situation.strip()}\n</current_situation>")
-        if revision_request.strip():
-            pr.append(
-                f"<teacher_requested_change>\n{revision_request.strip()}\n</teacher_requested_change>"
-            )
-    else:
-        pr += [
-            "",
-            "Mode: learning experience proposal. Propose the experience using the provided curriculum and inputs. Do not ask follow-up questions.",
-        ]
+    pr += [
+        "",
+        "Propose the experience using the provided curriculum and selected competencies. Do not ask follow-up questions.",
+    ]
     return Prepared(
         spec=Spec(
             system=system("experience", "\n".join(ctx)),
             prompt="\n".join(pr) + "\n",
-            tool=_tool_for_mode(mode),
-            max_tokens=8192 if mode == "proposal" else 900,
+            tool=_proposal_tool(),
+            max_tokens=8192,
         ),
         state=_State(
             chosen=chosen,
             term=term,
-            mode=mode,
         ),
     )
 
@@ -164,12 +131,6 @@ async def prepare(conn: AsyncConnection, gen: dict[str, Any]) -> Prepared:
 async def apply(conn: AsyncConnection, gen: dict[str, Any], prepared: Prepared, answer: Any) -> Any:
     st: _State = prepared.state
     a = decode(answer)
-    if st.mode == "alternative":
-        situation = text_of(a.get("situation_text")).strip()
-        if not situation:
-            raise InvalidAnswer("situation_text no puede ir vacío")
-        return {"alternative": {"situation_text": situation}}
-
     title = clean(text_of(a.get("title")))
     situation = text_of(a.get("situation_text")).strip()
     starts_on, ends_on = text_of(a.get("starts_on")), text_of(a.get("ends_on"))

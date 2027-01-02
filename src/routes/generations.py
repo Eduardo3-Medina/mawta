@@ -42,9 +42,6 @@ from web import (
     write_json,
 )
 
-MAX_CURRENT_SITUATION_RUNES = 3000
-MAX_REVISION_REQUEST_RUNES = 500
-
 
 def to_generation_response(gen: dict[str, Any], now: datetime | None = None) -> dict[str, Any]:
     out: dict[str, Any] = {"id": gen["id"], "kind": gen["kind"], "status": gen["status"]}
@@ -58,15 +55,20 @@ def to_generation_response(gen: dict[str, Any], now: datetime | None = None) -> 
     return out
 
 
-def agent_available(request: Request, agent: str) -> None:
+def agent_available(request: Request, agent: str, *, manual_fallback: bool = True) -> None:
     """503 agent_unavailable when the agent has no model, or its provider lacks what it needs (an
     address for the local server, a key for OpenRouter), so the app can offer manual creation
     only."""
     if not api_of(request).settings.agent_ready(agent):
+        message = (
+            "Mawta no puede preparar la experiencia ahora. Intenta de nuevo más tarde."
+            if not manual_fallback
+            else "Mawta no puede generar en este momento. Puedes escribirlo a mano."
+        )
         raise AppError(
             503,
             "agent_unavailable",
-            "Mawta no puede generar en este momento. Puedes escribirlo a mano.",
+            message,
         )
 
 
@@ -108,30 +110,13 @@ async def handle_create_experience_proposal(request: Request) -> Response:
     raw = await read_json(request)
     term = body_field(raw, "term_id", str)
     competency_ids = body_field(raw, "competency_ids", list[str])
-    mode = body_field(raw, "mode", str | None) or "proposal"
-    current_situation = (body_field(raw, "current_situation", str | None) or "").strip()
-    revision_request = (body_field(raw, "revision_request", str | None) or "").strip()
-    if mode not in {"proposal", "alternative"}:
-        raise AppError(400, "invalid_mode", "el modo de propuesta no es válido")
     term_id = parse_uuid(term, "invalid term_id")
-    if len(current_situation) > MAX_CURRENT_SITUATION_RUNES:
-        raise AppError(
-            400,
-            "current_situation_too_long",
-            "la situación actual no puede pasar de 3000 caracteres",
-        )
-    if len(revision_request) > MAX_REVISION_REQUEST_RUNES:
-        raise AppError(
-            400,
-            "revision_request_too_long",
-            "el cambio solicitado no puede pasar de 500 caracteres",
-        )
     if not competency_ids:
         raise AppError(400, "missing_competencies", "elige al menos una competencia")
     competencies = list(
         dict.fromkeys(parse_uuid(s, "invalid competency_ids") for s in competency_ids)
     )
-    agent_available(request, planning_agent.NAME)
+    agent_available(request, planning_agent.NAME, manual_fallback=False)
 
     async with api.db.user_tx(ctx) as conn:
         await authz.require_class_access(conn, ctx, class_id)
@@ -141,13 +126,8 @@ async def handle_create_experience_proposal(request: Request) -> Response:
         await _check_competencies_of_class(conn, class_id, competencies)
         payload: dict[str, Any] = {
             "term_id": str(term_id),
-            "mode": mode,
+            "competency_ids": [str(c) for c in competencies],
         }
-        if current_situation:
-            payload["current_situation"] = current_situation
-        if revision_request:
-            payload["revision_request"] = revision_request
-        payload["competency_ids"] = [str(c) for c in competencies]
         request_hash = hashlib.sha256(
             json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
         ).hexdigest()[:20]

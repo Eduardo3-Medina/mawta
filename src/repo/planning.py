@@ -484,8 +484,8 @@ async def create_experience(
     title = title.strip()
     if not title:
         raise bad_input("missing_title", "la experiencia necesita un título")
-    # Legacy clients supply an idea. Keep the non-null column empty for competency-only drafts.
-    idea = (idea_text or "").strip()
+    # Keep historical teacher ideas when provided; new standards-based drafts may omit them.
+    idea = trimmed_or_none(idea_text)
     competency_ids = dedupe(competency_ids)
     if not competency_ids:
         raise bad_input("missing_competencies", "elige al menos una competencia")
